@@ -16,36 +16,34 @@
 ## 环境要求
 
 - Windows 版 Orca Desktop（`1.4.x`）
-- Node.js（建议 18+）
-- 已安装 FFmpeg 且位于系统 `PATH` 中
+- Node.js（18+）与 FFmpeg：**使用 `install.bat` 一键部署时会自动检测，缺失时将自动下载安装**（优先通过 `winget`，不可用时自动回退官方直链安装包 / 压缩包）
 
 ## 快速开始
 
-1. 克隆仓库到本地：
+### 方式一：一键部署（推荐）
 
-   ```powershell
-   git clone https://github.com/xxhhdss/orca-acrylic.git
-   cd orca-acrylic
-   ```
-
-2. 加载两个本地插件（背景主题数据插件 + 控制面板插件）：
-
-   ```powershell
-   orca plugin dev load ".\background" --json
-   orca plugin dev load ".\studio" --json
-   ```
-
-3. 安装客户端补丁（用于放宽聊天区透明度下限并注入亚克力样式）：
-
-   ```powershell
-   node .\client-patch\patch-orca.mjs --apply
-   ```
-
-4. **重启或重载 Orca 窗口**，随后在 Orca 中完成初始配置：
+1. 从 [Releases](https://github.com/xxhhdss/orca-acrylic/releases) 下载 `orca-acrylic-*.zip` 并解压（或 `git clone` 本仓库），确保 **Orca 桌面端已打开**。
+2. 双击运行根目录的 **`install.bat`**：
+   - 自动检测 **Node.js 18+** 与 **FFmpeg**，未安装时自动下载安装并配置 `PATH`；
+   - 自动向 Orca 加载 `background` 与 `studio` 两个插件（首次加载受信任代码插件时会提示确认授权）；
+   - 自动应用 Orca 客户端亚克力补丁并备份原文件。
+3. **重启或重载 Orca 窗口**，完成以下一次性设置即可使用：
    - 打开 **Settings → Appearance**，选择 **Orca Acrylic Dark** 或 **Orca Acrylic Light**。
    - 打开 **Settings → Terminal**，将 **Background Opacity** 调到 `100%` 以下。
    - 在右侧工具栏打开 **Orca Acrylic** 面板，点击 **导入本地文件** 添加背景图/视频。
    - 展开面板中的 **亚克力材质**，按需调整各区域的底色不透明度与模糊强度，点击 **应用亚克力效果** 即时生效。
+
+### 方式二：手动命令行部署
+
+如果你已安装 Node.js（18+）与 FFmpeg，也可手动执行：
+
+```powershell
+git clone https://github.com/xxhhdss/orca-acrylic.git
+cd orca-acrylic
+orca plugin dev load ".\background" --json
+orca plugin dev load ".\studio" --json
+node .\client-patch\patch-orca.mjs --apply
+```
 
 ## 客户端补丁管理
 
@@ -71,6 +69,9 @@ node .\client-patch\patch-orca.mjs --restore
 
 ```text
 orca-acrylic/
+├── install.bat                 # Windows 一键部署入口（自动检测/安装 Node.js 与 FFmpeg 并部署）
+├── scripts/
+│   └── install.ps1             # 一键部署主脚本（支持 -CheckOnly / -Restore）
 ├── background/                 # Orca 数据插件（提供 Light / Dark 背景主题与亚克力 CSS 变量）
 │   ├── orca-plugin.json
 │   ├── acrylic-settings.css

@@ -23,16 +23,31 @@ function format(path) {
 }
 
 async function ffmpeg(input, output, options) {
-  try {
-    const result = await execute("ffmpeg", [
-      "-nostdin", "-hide_banner", "-loglevel", "error", "-xerror", "-threads", "2", "-protocol_whitelist", "file",
-      "-i", input, "-map", "0:v:0", "-an", "-sn", "-dn", ...options, output,
-    ], { windowsHide: true, encoding: "buffer", timeout: 95_000, maxBuffer: 512 * 1024 })
-    return result.stdout
-  } catch (error) {
-    if (error.code === "ENOENT") throw new Error("找不到 FFmpeg，请先安装 FFmpeg 并将其加入系统 PATH。")
-    throw new Error("这份媒体文件无法解码或转换。")
+  const args = [
+    "-nostdin", "-hide_banner", "-loglevel", "error", "-xerror", "-threads", "2", "-protocol_whitelist", "file",
+    "-i", input, "-map", "0:v:0", "-an", "-sn", "-dn", ...options, output,
+  ]
+  const execOpts = { windowsHide: true, encoding: "buffer", timeout: 95_000, maxBuffer: 512 * 1024 }
+  const commands = [
+    process.env.FFMPEG_PATH,
+    "ffmpeg",
+    join(dataDirectory, "ffmpeg", "bin", "ffmpeg.exe"),
+    process.env.LOCALAPPDATA ? join(process.env.LOCALAPPDATA, "Microsoft", "WinGet", "Links", "ffmpeg.exe") : "",
+  ].filter(Boolean)
+
+  let lastError
+  for (const command of commands) {
+    try {
+      const result = await execute(command, args, execOpts)
+      return result.stdout
+    } catch (error) {
+      lastError = error
+      if (error.code === "ENOENT") continue
+      throw new Error("这份媒体文件无法解码或转换。")
+    }
   }
+  if (lastError?.code === "ENOENT") throw new Error("找不到 FFmpeg，请先运行 install.bat 或将其加入系统 PATH。")
+  throw new Error("这份媒体文件无法解码或转换。")
 }
 
 export async function chooseLocalFile() {
