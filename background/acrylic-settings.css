@@ -1,0 +1,14 @@
+:root[data-orca-acrylic] {
+  --oa-left-opacity: 65%;
+  --oa-left-blur: 18px;
+  --oa-left-backdrop: blur(18px) saturate(1.18);
+  --oa-right-opacity: 70%;
+  --oa-right-blur: 18px;
+  --oa-right-backdrop: blur(18px) saturate(1.18);
+  --oa-chat-opacity: 55%;
+  --oa-chat-blur: 14px;
+  --oa-chat-backdrop: blur(14px) saturate(1.18);
+  --oa-composer-opacity: 55%;
+  --oa-composer-blur: 18px;
+  --oa-composer-backdrop: blur(18px) saturate(1.2);
+}

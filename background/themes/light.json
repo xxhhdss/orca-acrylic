@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "base": "light",
+  "tokens": {
+    "--background": "#FFFFFF",
+    "--foreground": "#171717",
+    "--chat-user-message": "#A5B9D440",
+    "--chat-code-block": "#8797AE26"
+  }
+}

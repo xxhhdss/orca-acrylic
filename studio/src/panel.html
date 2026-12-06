@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Orca Acrylic</title>
+  <link rel="stylesheet" href="panel.css">
+  <script type="module" src="panel.js"></script>
+</head>
+<body>
+  <main>
+    <div class="actions">
+      <button id="import" type="button">导入本地文件</button>
+      <button id="remove" type="button" disabled>移除选中</button>
+    </div>
+
+    <label class="field" for="library">
+      <span>本地背景库</span>
+      <select id="library" disabled></select>
+    </label>
+
+    <figure>
+      <img id="preview" hidden alt="">
+      <div id="placeholder">正在读取本地背景库…</div>
+      <figcaption id="caption" hidden>
+        <span id="type"></span>
+        <span id="current" class="current" hidden>当前背景</span>
+      </figcaption>
+    </figure>
+
+    <label class="field" for="opacity">
+      <span class="spread"><span>背景显色强度</span><output id="strength" for="opacity">80%</output></span>
+      <input id="opacity" type="range" min="0" max="100" step="5" value="80">
+    </label>
+    <label class="spread switch">
+      <span>播放视频背景</span>
+      <input id="motion" type="checkbox" checked>
+    </label>
+
+    <div class="actions">
+      <button id="apply" class="primary" type="button" disabled>应用背景</button>
+      <button id="clear" type="button" disabled>关闭背景</button>
+    </div>
+
+    <details class="acrylic">
+      <summary>亚克力材质</summary>
+      <fieldset>
+        <legend>左侧栏</legend>
+        <label class="field" for="left-opacity">
+          <span class="spread"><span>底色不透明度</span><output for="left-opacity">65%</output></span>
+          <input id="left-opacity" type="range" min="0" max="100" step="5" value="65">
+        </label>
+        <label class="field" for="left-blur">
+          <span class="spread"><span>模糊强度</span><output for="left-blur">18 px</output></span>
+          <input id="left-blur" type="range" min="0" max="40" step="2" value="18">
+        </label>
+      </fieldset>
+      <fieldset>
+        <legend>右侧栏</legend>
+        <label class="field" for="right-opacity">
+          <span class="spread"><span>底色不透明度</span><output for="right-opacity">70%</output></span>
+          <input id="right-opacity" type="range" min="0" max="100" step="5" value="70">
+        </label>
+        <label class="field" for="right-blur">
+          <span class="spread"><span>模糊强度</span><output for="right-blur">18 px</output></span>
+          <input id="right-blur" type="range" min="0" max="40" step="2" value="18">
+        </label>
+      </fieldset>
+      <fieldset>
+        <legend>聊天区背景</legend>
+        <label class="field" for="chat-opacity">
+          <span class="spread"><span>底色不透明度</span><output for="chat-opacity">55%</output></span>
+          <input id="chat-opacity" type="range" min="0" max="100" step="5" value="55">
+        </label>
+        <label class="field" for="chat-blur">
+          <span class="spread"><span>模糊强度</span><output for="chat-blur">14 px</output></span>
+          <input id="chat-blur" type="range" min="0" max="40" step="2" value="14">
+        </label>
+      </fieldset>
+      <fieldset>
+        <legend>聊天输入框</legend>
+        <label class="field" for="composer-opacity">
+          <span class="spread"><span>底色不透明度</span><output for="composer-opacity">55%</output></span>
+          <input id="composer-opacity" type="range" min="0" max="100" step="5" value="55">
+        </label>
+        <label class="field" for="composer-blur">
+          <span class="spread"><span>模糊强度</span><output for="composer-blur">18 px</output></span>
+          <input id="composer-blur" type="range" min="0" max="40" step="2" value="18">
+        </label>
+      </fieldset>
+      <button id="acrylic-apply" type="button">应用亚克力效果</button>
+    </details>
+
+    <p id="status" role="status" aria-live="polite"></p>
+    <p class="hint">首次使用时在外观里选择 Orca Acrylic Light 或 Dark，并将终端背景不透明度调到 100% 以下。</p>
+  </main>
+</body>
+</html>

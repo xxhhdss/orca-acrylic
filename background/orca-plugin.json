@@ -1,0 +1,25 @@
+{
+  "manifestVersion": 2,
+  "id": "orca-acrylic-background",
+  "name": "Orca Acrylic Background",
+  "version": "0.1.0",
+  "description": "Native Orca background surfaces for Orca Acrylic.",
+  "engines": {
+    "orca": ">=1.4.254"
+  },
+  "execution": "data",
+  "contributes": {
+    "themes": [
+      {
+        "id": "orca-acrylic-background-dark",
+        "title": "Orca Acrylic Dark",
+        "path": "themes/dark.json"
+      },
+      {
+        "id": "orca-acrylic-background-light",
+        "title": "Orca Acrylic Light",
+        "path": "themes/light.json"
+      }
+    ]
+  }
+}

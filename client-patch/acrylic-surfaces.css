@@ -1,0 +1,62 @@
+/* Orca Acrylic surfaces in the native Orca window. */
+:root[data-theme-background][data-orca-acrylic]
+  :is([data-sidebar-content-shell], [data-app-rail-nav], nav.group\/rail.bg-worktree-sidebar, .titlebar-left:not(.titlebar-left-floating)) {
+  background-color: color-mix(
+    in srgb,
+    var(--worktree-sidebar) var(--oa-left-opacity, 65%),
+    transparent
+  );
+  backdrop-filter: var(--oa-left-backdrop, blur(var(--oa-left-blur, 18px)) saturate(1.18));
+}
+
+:root[data-theme-background][data-orca-acrylic]
+  :is([data-right-sidebar-panel-card],
+      .bg-sidebar.flex.flex-col.flex-1.min-w-0.overflow-hidden:has(> [data-right-sidebar-panel]),
+      .side-activity-bar-windows-inset) {
+  background-color: color-mix(
+    in srgb,
+    var(--sidebar) var(--oa-right-opacity, 70%),
+    transparent
+  );
+  backdrop-filter: var(--oa-right-backdrop, blur(var(--oa-right-blur, 18px)) saturate(1.18));
+}
+
+:root[data-theme-background][data-orca-acrylic]
+  :is([data-terminal-chat-pane], [data-structured-agent-session-overlay-tab-id], [data-room-overlay-tab-id])
+  [data-native-chat-root] {
+  background-color: color-mix(
+    in srgb,
+    var(--chat-canvas) var(--oa-chat-opacity, 55%),
+    transparent
+  );
+  backdrop-filter: var(--oa-chat-backdrop, blur(var(--oa-chat-blur, 14px)) saturate(1.18));
+}
+
+:root[data-theme-background][data-orca-acrylic]
+  :is([data-native-chat-root] .native-chat-composer-card,
+      .rounded-xl.border-chat-composer-border.bg-chat-composer-surface) {
+  background-color: color-mix(
+    in srgb,
+    var(--chat-composer-surface) var(--oa-composer-opacity, 55%),
+    transparent
+  );
+  backdrop-filter: var(--oa-composer-backdrop, blur(var(--oa-composer-blur, 18px)) saturate(1.2));
+}
+
+:root[data-theme-background][data-orca-acrylic]
+  [data-sidebar-content-shell] :is(.sticky.bg-worktree-sidebar, .bg-worktree-sidebar[data-index]),
+:root[data-theme-background][data-orca-acrylic]
+  [data-right-sidebar-panel] > .bg-sidebar,
+:root[data-theme-background][data-orca-acrylic]
+  [data-right-sidebar-panel] :is(webview, iframe) {
+  background-color: transparent;
+}
+
+:root[data-theme-background][data-orca-acrylic]
+  [data-right-sidebar-panel] .bg-card {
+  background-color: color-mix(
+    in srgb,
+    var(--card) min(100%, calc(var(--oa-right-opacity, 70%) + 12%)),
+    transparent
+  );
+}

@@ -1,0 +1,8 @@
+node_modules/
+.orca/
+client-patch/backups/
+background/assets/bg-*
+background/themes/*.pending
+background/*.pending
+.DS_Store
+Thumbs.db

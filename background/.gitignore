@@ -1,0 +1,5 @@
+node_modules/
+.orca/
+assets/bg-*
+themes/*.pending
+*.pending
