@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "orca-acrylic-studio",
   "name": "Orca Acrylic",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Import local image/video backgrounds and tune per-surface acrylic blur in Orca.",
   "engines": {
     "orca": ">=1.4.254"
@@ -18,6 +18,21 @@
         "icon": "layers",
         "entry": "src/panel.html",
         "ui": "html"
+      }
+    ],
+    "commands": [
+      {
+        "id": "acrylic.repatch",
+        "title": "Orca Acrylic: 检查并应用客户端补丁"
+      }
+    ],
+    "statusBarItems": [
+      {
+        "id": "patch-status",
+        "text": "",
+        "tone": "neutral",
+        "tooltip": "Orca Acrylic 客户端补丁状态（点击重新检查）",
+        "command": "acrylic.repatch"
       }
     ]
   },

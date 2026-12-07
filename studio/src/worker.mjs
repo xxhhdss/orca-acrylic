@@ -1,11 +1,65 @@
 import { chooseLocalFile, createLibrary } from "./library.mjs"
 import { normalizeAcrylic, publishAcrylic, publishBackground } from "./background.mjs"
+import { runClientPatch } from "../../client-patch/patch-orca.mjs"
 
 const defaults = { id: "", opacity: 80, motion: true }
+const patchStatusItem = "patch-status"
+
+function sanitizeText(text, maxLength = 250) {
+  return String(text ?? "").replace(/[\r\n\t]+/g, " ").trim().slice(0, maxLength)
+}
 
 export default function activate(orca) {
   const library = createLibrary()
   let action
+  let patchRun
+  let patchState = { status: "idle", version: "", changed: false, error: "" }
+
+  async function updateStatusBar(update) {
+    if (!orca.host?.has?.("statusBar.update")) return
+    try {
+      await orca.host.call("statusBar.update", { id: patchStatusItem, ...update })
+    } catch (error) {
+      orca.log?.("statusBar.update failed: " + (error instanceof Error ? error.message : String(error)))
+    }
+  }
+
+  function ensureClientPatch({ trigger = "startup" } = {}) {
+    if (patchRun) return patchRun
+    patchRun = (async () => {
+      try {
+        const result = await runClientPatch({ mode: "--apply", silent: true })
+        if (result.changed) {
+          patchState = { status: "patched", version: result.version, changed: true, error: "" }
+          orca.log?.("Auto-patched Orca " + result.version + " (" + trigger + "); reload window to apply.")
+          await updateStatusBar({
+            visible: true,
+            icon: "refresh",
+            tone: "accent",
+            text: sanitizeText("补丁已更新 (" + result.version + ")", 64),
+            tooltip: sanitizeText("检测到 Orca 更新至 " + result.version + "，已自动备份并应用亚克力补丁。请重载或重启 Orca 窗口生效（点击可重新检查并隐藏提示）。", 256),
+          })
+          return "已为 Orca " + result.version + " 自动应用亚克力补丁，请重载或重启 Orca 窗口使其生效。"
+        }
+        patchState = { status: "ok", version: result.version, changed: false, error: "" }
+        await updateStatusBar({ visible: false })
+        return trigger === "command" ? "Orca " + result.version + " 客户端补丁已就绪。" : ""
+      } catch (error) {
+        const message = sanitizeText(error instanceof Error ? error.message : String(error), 200)
+        patchState = { status: "error", version: "", changed: false, error: message }
+        orca.log?.("Auto-patch failed (" + trigger + "): " + message)
+        await updateStatusBar({
+          visible: true,
+          icon: "warning",
+          tone: "warning",
+          text: "亚克力补丁需适配",
+          tooltip: sanitizeText("自动应用客户端补丁失败：" + message, 256),
+        })
+        return "自动补丁失败：" + message
+      }
+    })().finally(() => { patchRun = undefined })
+    return patchRun
+  }
 
   async function read() {
     const state = await orca.storage.get("orca-acrylic")
@@ -26,8 +80,9 @@ export default function activate(orca) {
     return { opacity, motion: params?.motion !== false, acrylic: normalizeAcrylic(params?.acrylic, selection.acrylic) }
   }
 
-  function list(state) {
-    return { ...library.list(state.imported), selection: state.selection }
+  async function list(state) {
+    if (patchRun) await patchRun.catch(() => {})
+    return { ...library.list(state.imported), selection: state.selection, patch: patchState }
   }
 
   async function save(state) {
@@ -36,6 +91,7 @@ export default function activate(orca) {
     return list(state)
   }
 
+  orca.commands?.register?.("acrylic.repatch", () => ensureClientPatch({ trigger: "command" }))
   orca.panels.handle("acrylic.list", async () => list(await read()))
   orca.panels.handle("acrylic.preview", async (params) => {
     if (typeof params?.id !== "string" || !params.id) return { image: "" }
@@ -88,4 +144,6 @@ export default function activate(orca) {
     state.selection = { ...state.selection, id: "" }
     return save(state)
   }))
+
+  void ensureClientPatch({ trigger: "startup" })
 }

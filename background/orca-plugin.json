@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "orca-acrylic-background",
   "name": "Orca Acrylic Background",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Native Orca background surfaces for Orca Acrylic.",
   "engines": {
     "orca": ">=1.4.254"

@@ -23,10 +23,12 @@ let items = []
 let active = ""
 let busy = false
 let previewRequest = 0
+let patchNotice = ""
+let patchError = false
 
 function setStatus(message = "", error = false) {
-  status.textContent = message
-  status.toggleAttribute("data-error", error)
+  status.textContent = message || patchNotice
+  status.toggleAttribute("data-error", message ? error : (patchNotice ? patchError : false))
 }
 
 function updateControls() {
@@ -108,6 +110,16 @@ function updateApplied(selection) {
 function accept(result) {
   const choice = result.selection.id || list.value
   items = result.items
+  if (result.patch?.status === "patched") {
+    patchNotice = "已为 Orca " + result.patch.version + " 自动应用补丁，重载或重启窗口后生效。"
+    patchError = false
+  } else if (result.patch?.status === "error") {
+    patchNotice = "客户端自动补丁失败：" + result.patch.error
+    patchError = true
+  } else {
+    patchNotice = ""
+    patchError = false
+  }
   list.replaceChildren()
   for (const item of items) {
     list.append(new Option(item.title, item.id))
