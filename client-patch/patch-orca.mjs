@@ -18,9 +18,16 @@ const { existsSync, realpathSync } = rawFs
 const { mkdir, readFile, rename, unlink, writeFile } = rawFs.promises
 
 const directory = fileURLToPath(new URL(".", import.meta.url))
-const floor = "max(var(--orca-theme-background-surface-opacity,var(--orca-window-surface-opacity,1)), .8)"
-const patchedFloor = floor.replace(".8)", ".5)")
+const floorRegex = /(max\(\s*var\(\s*--orca-theme-background-surface-opacity\s*,\s*var\(\s*--orca-window-surface-opacity\s*,\s*1\s*\)\s*\)\s*,\s*)(0?\.8)(\s*\))/g
+const patchedFloorRegex = /(max\(\s*var\(\s*--orca-theme-background-surface-opacity\s*,\s*var\(\s*--orca-window-surface-opacity\s*,\s*1\s*\)\s*\)\s*,\s*)(0?\.5)(\s*\))/g
 const marker = "<!-- Orca Acrylic client patch -->"
+
+function hasOpacityFloor(source) {
+  floorRegex.lastIndex = 0
+  if (floorRegex.test(source)) return true
+  patchedFloorRegex.lastIndex = 0
+  return patchedFloorRegex.test(source)
+}
 
 function sha256(bytes) {
   return createHash("sha256").update(bytes).digest("hex")
@@ -39,8 +46,15 @@ function resolveResourcesDir(explicitDir) {
 }
 
 function patchChat(source) {
-  if (source.split(floor).length !== 3) throw new Error("The two native chat opacity rules did not match.")
-  return source.replaceAll(floor, patchedFloor)
+  let count = 0
+  const next = source.replace(floorRegex, (_, prefix, value, suffix) => {
+    count++
+    return prefix + value.replace("8", "5") + suffix
+  })
+  if (count < 1 || count > 4) {
+    throw new Error("Expected 1-4 native chat opacity rules, found " + count + ".")
+  }
+  return next
 }
 
 async function replaceFile(path, data) {
@@ -76,7 +90,7 @@ export async function runClientPatch({ mode = "--apply", resourcesDir, silent = 
   for (const [name, metadata] of Object.entries(files.assets.files)) {
     if (!name.endsWith(".css") || !metadata.unpacked) continue
     const content = await readFile(join(renderer, "assets", name), "utf8")
-    if (content.includes(floor) || content.includes(patchedFloor)) cssFiles.push(name)
+    if (hasOpacityFloor(content)) cssFiles.push(name)
   }
   if (cssFiles.length !== 1) {
     throw new Error("Could not identify the native chat stylesheet (matched " + cssFiles.length + ").")

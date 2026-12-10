@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "orca-acrylic-studio",
   "name": "Orca Acrylic",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Import local image/video backgrounds and tune per-surface acrylic blur in Orca.",
   "engines": {
     "orca": ">=1.4.254"
