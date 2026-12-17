@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto"
 import { access, mkdir, mkdtemp, realpath, rename, rm, stat } from "node:fs/promises"
 import { homedir } from "node:os"
 import { basename, dirname, extname, join } from "node:path"
-import { fileURLToPath } from "node:url"
+import { fileURLToPath, pathToFileURL } from "node:url"
 import { promisify } from "node:util"
 
 const execute = promisify(execFile)
@@ -50,7 +50,7 @@ async function ffmpeg(input, output, options) {
   throw new Error("这份媒体文件无法解码或转换。")
 }
 
-export async function chooseLocalFile() {
+export async function chooseLocalFiles() {
   const pattern = [...imageExtensions, ...videoExtensions].map((extension) => "*" + extension).join(";")
   const script = [
     "$ErrorActionPreference='Stop'",
@@ -59,13 +59,17 @@ export async function chooseLocalFile() {
     "$dialog=[System.Windows.Forms.OpenFileDialog]::new()",
     "$dialog.Title='Orca Acrylic - Import local media'",
     "$dialog.CheckFileExists=$true",
+    "$dialog.Multiselect=$true",
     "$dialog.Filter='Background files|" + pattern + "'",
-    "try { if ($dialog.ShowDialog() -eq 'OK') { [Console]::Write($dialog.FileName) } } finally { $dialog.Dispose() }",
+    "try { if ($dialog.ShowDialog() -eq 'OK') { [Console]::Write((ConvertTo-Json -Compress -InputObject @($dialog.FileNames))) } } finally { $dialog.Dispose() }",
   ].join("\n")
   const result = await execute("powershell.exe", ["-NoProfile", "-STA", "-NonInteractive", "-Command", script], {
     windowsHide: true, encoding: "utf8", timeout: 110_000,
   })
-  return result.stdout
+  const text = result.stdout.trim()
+  if (!text) return []
+  const parsed = JSON.parse(text)
+  return Array.isArray(parsed) ? parsed.filter((item) => typeof item === "string" && item) : (typeof parsed === "string" ? [parsed] : [])
 }
 
 function localRecord(record) {
@@ -154,6 +158,14 @@ export function createLibrary(data = dataDirectory) {
       if (mediaReal && folderReal && dirname(folderReal) === mediaReal) {
         await rm(folderReal, { recursive: true, force: true })
       }
+    },
+    async imagePool(imported) {
+      const urls = []
+      for (const record of imported.filter(localRecord).slice(0, 500)) {
+        const photo = cached(record.id, false).image
+        if (await exists(photo)) urls.push(pathToFileURL(photo).href)
+      }
+      return urls
     },
     async preview(id, imported) {
       const local = imported.find((record) => localRecord(record) && record.id === id)

@@ -15,6 +15,20 @@ export const acrylicDefaults = {
   composer: { opacity: 55, blur: 18 },
 }
 
+export const readabilityDefaults = {
+  contrast: 0,
+  halo: 0,
+  stroke: 0,
+  iconHalo: false,
+  fontWeight: 0,
+  fontFamily: "",
+  fontSizeDelta: 0,
+  letterSpacing: 0,
+}
+
+const allowedFontWeights = new Set([0, 400, 450, 500, 550, 600])
+const genericFontFamilies = new Set(["sans-serif", "serif", "monospace", "system-ui", "ui-sans-serif", "ui-serif", "ui-monospace"])
+
 export function normalizeAcrylic(input, fallback = acrylicDefaults) {
   function clamp(value, maximum, preset) {
     return Number.isFinite(value) ? Math.round(Math.max(0, Math.min(maximum, value))) : preset
@@ -34,13 +48,346 @@ export function normalizeAcrylic(input, fallback = acrylicDefaults) {
   }
 }
 
+function sanitizeFontFamily(value, fallback = "") {
+  if (typeof value !== "string") return fallback
+  const cleaned = value
+    .replace(/[\r\n\t;{}<>\\"'`]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 120)
+  return cleaned
+}
+
+export function normalizeReadability(input, fallback = readabilityDefaults) {
+  const preset = { ...readabilityDefaults, ...(fallback || {}) }
+  const clampInt = (value, min, max, def) => (
+    Number.isFinite(value) ? Math.round(Math.max(min, Math.min(max, value))) : def
+  )
+  const clampStep = (value, min, max, step, def) => {
+    if (!Number.isFinite(value)) return def
+    const clamped = Math.max(min, Math.min(max, value))
+    return Number((Math.round(clamped / step) * step).toFixed(4))
+  }
+  const rawWeight = Number.isFinite(input?.fontWeight) ? Math.round(input.fontWeight) : preset.fontWeight
+  const fontWeight = allowedFontWeights.has(rawWeight) ? rawWeight : preset.fontWeight
+  const fontFamily = input && Object.prototype.hasOwnProperty.call(input, "fontFamily")
+    ? sanitizeFontFamily(input.fontFamily, "")
+    : sanitizeFontFamily(preset.fontFamily, "")
+
+  return {
+    contrast: clampInt(input?.contrast, 0, 100, preset.contrast),
+    halo: clampInt(input?.halo, 0, 100, preset.halo),
+    stroke: clampStep(input?.stroke, 0, 2, 0.25, preset.stroke),
+    iconHalo: typeof input?.iconHalo === "boolean" ? input.iconHalo : preset.iconHalo === true,
+    fontWeight,
+    fontFamily,
+    fontSizeDelta: clampStep(input?.fontSizeDelta, -1, 3, 0.5, preset.fontSizeDelta),
+    letterSpacing: clampStep(input?.letterSpacing, 0, 0.06, 0.005, preset.letterSpacing),
+  }
+}
+
 function backdropValue(blur, saturate = 1.18) {
   return blur > 0 ? "blur(" + blur + "px) saturate(" + saturate + ")" : "none"
 }
 
-function acrylicStyles(appearance) {
+function escapeCssUrl(url) {
+  return String(url).replaceAll("\\", "\\\\").replaceAll('"', '\\"')
+}
+
+function mixHex(fromHex, toHex, ratio) {
+  const t = Math.max(0, Math.min(1, ratio))
+  const parse = (hex) => [
+    parseInt(hex.slice(1, 3), 16),
+    parseInt(hex.slice(3, 5), 16),
+    parseInt(hex.slice(5, 7), 16),
+  ]
+  const a = parse(fromHex)
+  const b = parse(toHex)
+  const channel = (i) => Math.round(a[i] + (b[i] - a[i]) * t).toString(16).padStart(2, "0")
+  return "#" + channel(0) + channel(1) + channel(2)
+}
+
+function formatFontStack(fontFamily) {
+  const parts = fontFamily
+    .split(",")
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .map((part) => (genericFontFamilies.has(part.toLowerCase()) ? part.toLowerCase() : '"' + part + '"'))
+  if (!parts.length) return ""
+  return parts.join(", ") + ', "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif'
+}
+
+function readabilityStyles(input) {
+  const r = normalizeReadability(input)
+  const rules = []
+  const acrylicRoot = ":root[data-theme-background][data-orca-acrylic]"
+  const lightRoot = ":root:not(.dark)[data-theme-background][data-orca-acrylic]"
+  const darkRoot = ":root.dark[data-theme-background][data-orca-acrylic]"
+  const nonChatRegions = ":is([data-sidebar-content-shell], [data-app-rail-nav], nav.group\\/rail.bg-worktree-sidebar, .titlebar-left:not(.titlebar-left-floating), [data-right-sidebar-panel-card], [data-right-sidebar-panel], .side-activity-bar-windows-inset)"
+  const allRegions = ":is([data-native-chat-root], [data-sidebar-content-shell], [data-app-rail-nav], nav.group\\/rail.bg-worktree-sidebar, .titlebar-left:not(.titlebar-left-floating), [data-right-sidebar-panel-card], [data-right-sidebar-panel], .side-activity-bar-windows-inset)"
+  const lightChat = acrylicRoot + ' [data-native-chat-root][data-native-chat-scheme="light"], ' + lightRoot + ' [data-native-chat-root]:not([data-native-chat-scheme="dark"])'
+  const darkChat = acrylicRoot + ' [data-native-chat-root][data-native-chat-scheme="dark"], ' + darkRoot + ' [data-native-chat-root]:not([data-native-chat-scheme="light"])'
+  const inverseExcluded = ":is(.bg-primary, .bg-primary *, .text-primary-foreground, .text-primary-foreground *, .bg-destructive, .bg-destructive *, .text-destructive-foreground, .text-destructive-foreground *, .bg-foreground, .bg-foreground *, .text-background, .text-background *, .xterm, .xterm *, .monaco-editor, .monaco-editor *, .cm-editor, .cm-editor *)"
+
+  if (r.contrast > 0) {
+    const t = r.contrast / 100
+    const lightFg = mixHex("#171717", "#000000", t)
+    const lightMuted = mixHex("#696969", "#1f1f1f", t)
+    const lightHint = mixHex("#8c8c8c", "#2e2e2e", t)
+    const darkFg = mixHex("#ecedef", "#ffffff", t)
+    const darkMuted = mixHex("#acacac", "#e4e4e7", t)
+    const darkHint = mixHex("#8a8a8e", "#d4d4d8", t)
+    const fgMix = Math.round(88 + 12 * t)
+    const strongMix = Math.round(98 + 2 * t)
+    const lightHintMix = Math.round(72 + 26 * t)
+    const darkFaintMix = Math.round(83 + 17 * t)
+    const darkHintMix = Math.round(67 + 29 * t)
+    const senderMix = Math.round(82 + 18 * t)
+    const codeMix = Math.round(85 + 15 * t)
+
+    rules.push(
+      lightRoot + " {",
+      "  --foreground: " + lightFg + " !important;",
+      "  --sidebar-foreground: " + lightFg + " !important;",
+      "  --card-foreground: " + lightFg + " !important;",
+      "  --popover-foreground: " + lightFg + " !important;",
+      "  --muted-foreground: " + lightMuted + " !important;",
+      "  --chat-foreground-mix: " + fgMix + "% !important;",
+      "  --chat-strong-mix: " + strongMix + "% !important;",
+      "  --chat-faint-mix: 100% !important;",
+      "  --chat-hint-mix: " + lightHintMix + "% !important;",
+      "}",
+      lightChat + " {",
+      "  --foreground: " + lightFg + " !important;",
+      "  --card-foreground: " + lightFg + " !important;",
+      "  --popover-foreground: " + lightFg + " !important;",
+      "  --muted-foreground: " + lightMuted + " !important;",
+      "  --chat-source-muted-foreground: " + lightMuted + " !important;",
+      "  --chat-foreground-mix: " + fgMix + "% !important;",
+      "  --chat-strong-mix: " + strongMix + "% !important;",
+      "  --chat-faint-mix: 100% !important;",
+      "  --chat-hint-mix: " + lightHintMix + "% !important;",
+      "  --chat-foreground: color-mix(in srgb, " + lightFg + " " + fgMix + "%, var(--chat-canvas)) !important;",
+      "  --chat-foreground-strong: color-mix(in srgb, " + lightFg + " " + strongMix + "%, var(--chat-canvas)) !important;",
+      "  --chat-foreground-faint: " + lightMuted + " !important;",
+      "  --chat-hint: " + lightHint + " !important;",
+      "  --chat-sender: color-mix(in srgb, " + lightFg + " " + senderMix + "%, var(--chat-canvas)) !important;",
+      "  --chat-code-foreground: color-mix(in srgb, " + lightFg + " " + codeMix + "%, var(--chat-canvas)) !important;",
+      "}",
+      darkRoot + " {",
+      "  --foreground: " + darkFg + " !important;",
+      "  --sidebar-foreground: " + darkFg + " !important;",
+      "  --card-foreground: " + darkFg + " !important;",
+      "  --popover-foreground: " + darkFg + " !important;",
+      "  --muted-foreground: " + darkMuted + " !important;",
+      "  --chat-foreground-mix: " + fgMix + "% !important;",
+      "  --chat-strong-mix: " + strongMix + "% !important;",
+      "  --chat-faint-mix: " + darkFaintMix + "% !important;",
+      "  --chat-hint-mix: " + darkHintMix + "% !important;",
+      "}",
+      darkChat + " {",
+      "  --foreground: " + darkFg + " !important;",
+      "  --card-foreground: " + darkFg + " !important;",
+      "  --popover-foreground: " + darkFg + " !important;",
+      "  --muted-foreground: " + darkMuted + " !important;",
+      "  --chat-source-muted-foreground: " + darkMuted + " !important;",
+      "  --chat-foreground-mix: " + fgMix + "% !important;",
+      "  --chat-strong-mix: " + strongMix + "% !important;",
+      "  --chat-faint-mix: " + darkFaintMix + "% !important;",
+      "  --chat-hint-mix: " + darkHintMix + "% !important;",
+      "  --chat-foreground: color-mix(in srgb, " + darkFg + " " + fgMix + "%, var(--chat-canvas)) !important;",
+      "  --chat-foreground-strong: color-mix(in srgb, " + darkFg + " " + strongMix + "%, var(--chat-canvas)) !important;",
+      "  --chat-foreground-faint: " + darkMuted + " !important;",
+      "  --chat-hint: " + darkHint + " !important;",
+      "  --chat-sender: color-mix(in srgb, " + darkFg + " " + senderMix + "%, var(--chat-canvas)) !important;",
+      "  --chat-code-foreground: color-mix(in srgb, " + darkFg + " " + codeMix + "%, var(--chat-canvas)) !important;",
+      "}",
+      acrylicRoot + " [data-native-chat-root] :is(textarea, input)::placeholder {",
+      "  color: var(--chat-hint) !important;",
+      "  opacity: 1 !important;",
+      "}",
+      acrylicRoot + " " + nonChatRegions + " :is(textarea, input)::placeholder {",
+      "  color: var(--muted-foreground) !important;",
+      "  opacity: 0.92 !important;",
+      "}"
+    )
+  }
+
+  if (r.halo > 0 || r.stroke > 0) {
+    const lightProps = []
+    const darkProps = []
+    if (r.halo > 0) {
+      const s = r.halo / 100
+      const r1 = (1.2 + 1.0 * s).toFixed(1)
+      const r2 = (2.6 + 2.4 * s).toFixed(1)
+      const r3 = (5.5 + 5.5 * s).toFixed(1)
+      const la1 = (0.45 + 0.53 * s).toFixed(2)
+      const la2 = (0.28 + 0.60 * s).toFixed(2)
+      const la3 = (0.14 + 0.56 * s).toFixed(2)
+      const da1 = (0.50 + 0.48 * s).toFixed(2)
+      const da2 = (0.32 + 0.56 * s).toFixed(2)
+      const da3 = (0.18 + 0.54 * s).toFixed(2)
+      lightProps.push(
+        "  text-shadow: 0 0 " + r1 + "px rgba(255, 255, 255, " + la1 + "), 0 0 " + r2 + "px rgba(255, 255, 255, " + la2 + "), 0 0 " + r3 + "px rgba(255, 255, 255, " + la3 + ");"
+      )
+      darkProps.push(
+        "  text-shadow: 0 0 " + r1 + "px rgba(0, 0, 0, " + da1 + "), 0 0 " + r2 + "px rgba(0, 0, 0, " + da2 + "), 0 0 " + r3 + "px rgba(0, 0, 0, " + da3 + ");"
+      )
+    }
+    if (r.stroke > 0) {
+      lightProps.push(
+        "  paint-order: stroke fill;",
+        "  -webkit-text-stroke: " + r.stroke + "px rgba(255, 255, 255, 0.92);"
+      )
+      darkProps.push(
+        "  paint-order: stroke fill;",
+        "  -webkit-text-stroke: " + r.stroke + "px rgba(0, 0, 0, 0.90);"
+      )
+    }
+    rules.push(
+      lightChat + ",",
+      lightRoot + " " + nonChatRegions + " {",
+      ...lightProps,
+      "}",
+      darkChat + ",",
+      darkRoot + " " + nonChatRegions + " {",
+      ...darkProps,
+      "}",
+      acrylicRoot + " " + allRegions + " " + inverseExcluded + " {",
+      "  text-shadow: none !important;",
+      "  -webkit-text-stroke: 0 transparent !important;",
+      "}",
+      acrylicRoot + " " + allRegions + " ::selection {",
+      "  text-shadow: none;",
+      "  -webkit-text-stroke: 0 transparent;",
+      "}"
+    )
+  }
+
+  if (r.iconHalo) {
+    const s = r.halo > 0 ? r.halo / 100 : 0.7
+    const radius = (1.5 + 1.5 * s).toFixed(1)
+    const lightAlpha = (0.55 + 0.40 * s).toFixed(2)
+    const darkAlpha = (0.55 + 0.37 * s).toFixed(2)
+    rules.push(
+      acrylicRoot + ' [data-native-chat-root][data-native-chat-scheme="light"] svg,',
+      lightRoot + ' [data-native-chat-root]:not([data-native-chat-scheme="dark"]) svg,',
+      lightRoot + " " + nonChatRegions + " svg {",
+      "  filter: drop-shadow(0 0 " + radius + "px rgba(255, 255, 255, " + lightAlpha + "));",
+      "}",
+      acrylicRoot + ' [data-native-chat-root][data-native-chat-scheme="dark"] svg,',
+      darkRoot + ' [data-native-chat-root]:not([data-native-chat-scheme="light"]) svg,',
+      darkRoot + " " + nonChatRegions + " svg {",
+      "  filter: drop-shadow(0 0 " + radius + "px rgba(0, 0, 0, " + darkAlpha + "));",
+      "}",
+      acrylicRoot + " " + allRegions + " " + inverseExcluded + " svg,",
+      acrylicRoot + " " + allRegions + " :is(.bg-primary, .bg-destructive, .bg-foreground) svg {",
+      "  filter: none !important;",
+      "}"
+    )
+  }
+
+  if (r.fontWeight > 0) {
+    const w = r.fontWeight
+    const mediumWeight = Math.min(700, Math.max(500, w + 75))
+    const semiWeight = Math.min(800, Math.max(600, w + 150))
+    const boldWeight = Math.min(900, Math.max(700, w + 200))
+    rules.push(
+      acrylicRoot + " " + allRegions + ",",
+      acrylicRoot + " " + allRegions + ' :is(p, li, td, th, dd, dt, blockquote, textarea, input, [contenteditable="true"], .font-normal, .native-chat-markdown) {',
+      "  font-weight: " + w + ";",
+      "}",
+      acrylicRoot + " " + allRegions + " .font-medium {",
+      "  font-weight: " + mediumWeight + ";",
+      "}",
+      acrylicRoot + " " + allRegions + " :is(h1, h2, h3, h4, .font-semibold) {",
+      "  font-weight: " + semiWeight + ";",
+      "}",
+      acrylicRoot + " " + allRegions + " :is(strong, b, .font-bold) {",
+      "  font-weight: " + boldWeight + ";",
+      "}"
+    )
+  }
+
+  if (r.fontFamily) {
+    const stack = formatFontStack(r.fontFamily)
+    if (stack) {
+      rules.push(
+        acrylicRoot + " {",
+        "  --app-font-family: " + stack + " !important;",
+        "  --font-sans: " + stack + " !important;",
+        "}",
+        acrylicRoot + " :is([data-native-chat-root], .native-chat-appearance) {",
+        "  --chat-font-family: " + stack + " !important;",
+        "  font-family: " + stack + " !important;",
+        "}",
+        acrylicRoot + " " + nonChatRegions + " {",
+        "  font-family: " + stack + ";",
+        "}",
+        acrylicRoot + " :is([data-native-chat-root], .native-chat-appearance) :is(code, pre, .font-mono) {",
+        "  font-family: var(--chat-code-font-family, var(--font-mono)) !important;",
+        "}"
+      )
+    }
+  }
+
+  if (r.fontSizeDelta !== 0) {
+    const deltaExpr = r.fontSizeDelta > 0
+      ? "+ " + r.fontSizeDelta + "px"
+      : "- " + Math.abs(r.fontSizeDelta) + "px"
+    rules.push(
+      acrylicRoot + " :is([data-native-chat-root], .native-chat-appearance) {",
+      "  --text-sm: calc(var(--chat-font-size, 0.875rem) " + deltaExpr + ") !important;",
+      "  --chat-ui-size: calc(var(--chat-ui-font-size, var(--chat-font-size, 0.875rem)) " + deltaExpr + ") !important;",
+      "  --text-xs: min(var(--text-sm), calc(var(--chat-ui-size) * 12 / 14)) !important;",
+      "  --text-2xs: min(var(--text-sm), calc(var(--chat-ui-size) * 11 / 14)) !important;",
+      "  --text-chat-code: calc(var(--chat-code-font-size, 0.75rem) " + deltaExpr + ") !important;",
+      "}",
+      acrylicRoot + " " + nonChatRegions + " {",
+      "  --text-sm: calc(0.875rem " + deltaExpr + ") !important;",
+      "  --text-xs: calc(0.75rem " + deltaExpr + ") !important;",
+      "}"
+    )
+  }
+
+  if (r.letterSpacing > 0) {
+    rules.push(
+      acrylicRoot + " " + allRegions + ",",
+      acrylicRoot + " .native-chat-appearance {",
+      "  letter-spacing: " + r.letterSpacing + "em !important;",
+      "}",
+      acrylicRoot + " " + allRegions + " :is(code, pre, .font-mono, .xterm, .xterm *) {",
+      "  letter-spacing: 0 !important;",
+      "}"
+    )
+  }
+
+  return rules
+}
+
+function normalizeChatAction(action) {
+  if (!action || typeof action !== "object") return null
+  const seq = Number.isFinite(action.seq) ? Math.max(0, Math.trunc(action.seq)) : 0
+  const mode = ["active", "clear-all", "remove-id"].includes(action.mode) ? action.mode : "none"
+  if (!seq || mode === "none") return null
+  const id = typeof action.id === "string" && /^local-[a-f0-9]{32}$/.test(action.id) ? action.id : ""
+  const image = typeof action.image === "string" && action.image.startsWith("file://") ? action.image : ""
+  const video = typeof action.video === "string" && action.video.startsWith("file://") ? action.video : ""
+  const opacity = Number.isFinite(action.opacity)
+    ? Number((Math.max(0, Math.min(100, action.opacity)) / 100).toFixed(2))
+    : 1
+  return { seq, mode, id, image, video, opacity }
+}
+
+export function acrylicStyles(appearance, randomChat = {}, readability = readabilityDefaults, chatAction = null) {
   const { left, right, chat, composer } = normalizeAcrylic(appearance)
-  return [
+  const pool = Array.isArray(randomChat?.pool)
+    ? randomChat.pool.filter((url) => typeof url === "string" && url.startsWith("file://")).slice(0, 500)
+    : []
+  const randomEnabled = randomChat?.enabled === true && pool.length > 0
+  const seed = Number.isFinite(randomChat?.seed) ? Math.trunc(randomChat.seed) : 0
+  const action = normalizeChatAction(chatAction)
+  const lines = [
     ":root[data-orca-acrylic] {",
     "  --oa-left-opacity: " + left.opacity + "%;",
     "  --oa-left-blur: " + left.blur + "px;",
@@ -54,9 +401,41 @@ function acrylicStyles(appearance) {
     "  --oa-composer-opacity: " + composer.opacity + "%;",
     "  --oa-composer-blur: " + composer.blur + "px;",
     "  --oa-composer-backdrop: " + backdropValue(composer.blur, 1.2) + ";",
-    "}",
-    "",
-  ].join("\n")
+    "  --oa-random-chat-bg: " + (randomEnabled ? "1" : "0") + ";",
+    "  --oa-random-chat-seed: " + seed + ";",
+    "  --oa-chat-bg-count: " + (randomEnabled ? pool.length : 0) + ";",
+  ]
+  if (randomEnabled) {
+    for (let i = 0; i < pool.length; i++) {
+      lines.push("  --oa-chat-bg-" + i + ': url("' + escapeCssUrl(pool[i]) + '");')
+    }
+  }
+  if (action) {
+    lines.push(
+      "  --oa-chat-action-seq: " + action.seq + ";",
+      "  --oa-chat-action-mode: " + action.mode + ";",
+      "  --oa-chat-action-id: " + (action.id || "none") + ";",
+      "  --oa-chat-action-image: " + (action.image ? 'url("' + escapeCssUrl(action.image) + '")' : "none") + ";",
+      "  --oa-chat-action-video: " + (action.video ? 'url("' + escapeCssUrl(action.video) + '")' : "none") + ";",
+      "  --oa-chat-action-opacity: " + action.opacity + ";"
+    )
+  } else {
+    lines.push(
+      "  --oa-chat-action-seq: 0;",
+      "  --oa-chat-action-mode: none;",
+      "  --oa-chat-action-id: none;",
+      "  --oa-chat-action-image: none;",
+      "  --oa-chat-action-video: none;",
+      "  --oa-chat-action-opacity: 1;"
+    )
+  }
+  lines.push("}")
+  const extraRules = readabilityStyles(readability)
+  if (extraRules.length) {
+    lines.push("", ...extraRules)
+  }
+  lines.push("")
+  return lines.join("\n")
 }
 
 async function removeAssets(directory, assets) {
@@ -87,10 +466,13 @@ async function reloadThemes(directory) {
   }
 }
 
-export async function publishAcrylic(appearance, { directory = backgroundDirectory, reload = true } = {}) {
+export async function publishAcrylic(
+  appearance,
+  { directory = backgroundDirectory, reload = true, randomChat, readability, chatAction } = {}
+) {
   const path = join(directory, "acrylic-settings.css")
   const previous = await readFile(path, "utf8").catch(() => null)
-  const next = acrylicStyles(appearance)
+  const next = acrylicStyles(appearance, randomChat, readability, chatAction)
   const changed = previous !== next
   if (changed) await writeAtomic(path, next)
   try {
@@ -119,7 +501,7 @@ export async function publishBackground(media, options, { directory = background
   try {
     const acrylicPath = join(directory, "acrylic-settings.css")
     const previousAcrylic = await readFile(acrylicPath, "utf8").catch(() => "")
-    const nextAcrylic = acrylicStyles(options.acrylic)
+    const nextAcrylic = acrylicStyles(options.acrylic, options.randomChat, options.readability, options.chatAction)
     if (previousAcrylic !== nextAcrylic) {
       await writeAtomic(acrylicPath, nextAcrylic)
       updated.push({ path: acrylicPath, previous: previousAcrylic })

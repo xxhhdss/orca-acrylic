@@ -12,7 +12,7 @@ main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; padding:
 .actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .field { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
 .spread { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-button, select {
+button, select, input[type="text"] {
   color: inherit;
   background: var(--orca-secondary);
   border: 1px solid var(--orca-border);
@@ -20,7 +20,8 @@ button, select {
   padding: 6px 9px;
   font: inherit;
 }
-select { width: 100%; min-width: 0; }
+select, input[type="text"] { width: 100%; min-width: 0; }
+input[type="text"]::placeholder { color: var(--orca-muted-foreground); }
 button:not(:disabled) { cursor: pointer; }
 button:not(:disabled):hover { background: var(--orca-accent); }
 button.primary, button.primary:not(:disabled):hover {
@@ -28,7 +29,7 @@ button.primary, button.primary:not(:disabled):hover {
   background: var(--orca-primary);
   border-color: var(--orca-primary);
 }
-button:disabled, select:disabled { opacity: 0.6; }
+button:disabled, select:disabled, input[type="text"]:disabled { opacity: 0.6; }
 :focus-visible { outline: 2px solid var(--orca-ring); outline-offset: 2px; }
 figure {
   margin: 0; overflow: hidden; border: 1px solid var(--orca-border);
@@ -53,6 +54,7 @@ output { font-variant-numeric: tabular-nums; color: var(--orca-muted-foreground)
   padding: 8px 10px 10px; border: 1px solid var(--orca-border); border-radius: 7px;
 }
 .acrylic legend { padding-inline: 4px; }
+.section-actions { margin-top: 10px; }
 p { margin: 0; }
 #status:empty { display: none; }
 #status[data-error] { color: var(--orca-destructive); }

@@ -1,8 +1,9 @@
-import { chooseLocalFile, createLibrary } from "./library.mjs"
-import { normalizeAcrylic, publishAcrylic, publishBackground } from "./background.mjs"
+import { pathToFileURL } from "node:url"
+import { chooseLocalFiles, createLibrary } from "./library.mjs"
+import { normalizeAcrylic, normalizeReadability, publishAcrylic, publishBackground } from "./background.mjs"
 import { runClientPatch } from "../../client-patch/patch-orca.mjs"
 
-const defaults = { id: "", opacity: 80, motion: true }
+const defaults = { id: "", baseId: "", opacity: 80, motion: true, randomPerChat: false, randomSeed: 0, chatAction: null }
 const patchStatusItem = "patch-status"
 
 function sanitizeText(text, maxLength = 250) {
@@ -63,9 +64,22 @@ export default function activate(orca) {
 
   async function read() {
     const state = await orca.storage.get("orca-acrylic")
+    const saved = state?.selection || {}
+    const id = typeof saved.id === "string" ? saved.id : ""
+    const baseId = typeof saved.baseId === "string" ? saved.baseId : id
     return {
       imported: Array.isArray(state?.imported) ? state.imported : [],
-      selection: { ...defaults, ...state?.selection, acrylic: normalizeAcrylic(state?.selection?.acrylic) },
+      selection: {
+        ...defaults,
+        ...saved,
+        id,
+        baseId,
+        randomPerChat: saved.randomPerChat === true,
+        randomSeed: Number.isFinite(saved.randomSeed) ? Math.trunc(saved.randomSeed) : 0,
+        acrylic: normalizeAcrylic(saved.acrylic),
+        readability: normalizeReadability(saved.readability),
+        chatAction: saved.chatAction && typeof saved.chatAction === "object" ? saved.chatAction : null,
+      },
     }
   }
 
@@ -77,7 +91,59 @@ export default function activate(orca) {
 
   function controls(params, selection) {
     const opacity = Number.isFinite(params?.opacity) ? Math.round(Math.max(0, Math.min(100, params.opacity))) : defaults.opacity
-    return { opacity, motion: params?.motion !== false, acrylic: normalizeAcrylic(params?.acrylic, selection.acrylic) }
+    const randomPerChat = typeof params?.randomPerChat === "boolean" ? params.randomPerChat : selection.randomPerChat === true
+    return {
+      opacity,
+      motion: params?.motion !== false,
+      randomPerChat,
+      randomSeed: selection.randomSeed || 0,
+      acrylic: normalizeAcrylic(params?.acrylic, selection.acrylic),
+      readability: normalizeReadability(params?.readability, selection.readability),
+    }
+  }
+
+  function nextActionSeq(selection) {
+    return Math.max(Date.now(), (Number(selection?.chatAction?.seq) || 0) + 1)
+  }
+
+  function buildActiveChatAction(id, media, options, selection) {
+    return {
+      seq: nextActionSeq(selection),
+      mode: "active",
+      id,
+      image: pathToFileURL(media.image).href,
+      video: media.video && options.motion ? pathToFileURL(media.video).href : "",
+      opacity: options.opacity,
+    }
+  }
+
+  function buildClearAllAction(selection) {
+    return {
+      seq: nextActionSeq(selection),
+      mode: "clear-all",
+      id: "",
+      image: "",
+      video: "",
+      opacity: 100,
+    }
+  }
+
+  function buildRemoveIdAction(id, selection) {
+    return {
+      seq: nextActionSeq(selection),
+      mode: "remove-id",
+      id,
+      image: "",
+      video: "",
+      opacity: 100,
+    }
+  }
+
+  async function buildRandomChat(state, overrides = {}) {
+    const enabled = typeof overrides.enabled === "boolean" ? overrides.enabled : state.selection.randomPerChat === true
+    const seed = Number.isFinite(overrides.seed) ? Math.trunc(overrides.seed) : (state.selection.randomSeed || 0)
+    const pool = enabled ? await library.imagePool(state.imported) : []
+    return { enabled, seed, pool }
   }
 
   async function list(state) {
@@ -102,20 +168,53 @@ export default function activate(orca) {
     const state = await read()
     const media = await library.materialize(params.id, state.imported)
     const options = controls(params, state.selection)
-    await publishBackground(media, options)
-    state.selection = { id: params.id, ...options }
+    const randomChat = await buildRandomChat(state, { enabled: options.randomPerChat, seed: options.randomSeed })
+    const chatAction = buildActiveChatAction(params.id, media, options, state.selection)
+    const hasBaseBackground = Boolean(state.selection.baseId || state.selection.id)
+    if (!hasBaseBackground) {
+      await publishBackground(media, { ...options, randomChat, chatAction })
+      state.selection = { id: params.id, baseId: params.id, ...options, chatAction }
+    } else {
+      await publishAcrylic(options.acrylic, { randomChat, readability: options.readability, chatAction })
+      state.selection = { ...state.selection, id: params.id, ...options, chatAction }
+    }
+    return save(state)
+  }))
+  orca.panels.handle("acrylic.applyAll", (params) => exclusive(async () => {
+    if (typeof params?.id !== "string" || !params.id) throw new Error("请先选择一份本地背景。")
+    const state = await read()
+    const media = await library.materialize(params.id, state.imported)
+    const options = { ...controls(params, state.selection), randomPerChat: false }
+    const randomChat = await buildRandomChat(state, { enabled: false, seed: options.randomSeed })
+    const chatAction = buildClearAllAction(state.selection)
+    await publishBackground(media, { ...options, randomChat, chatAction })
+    state.selection = { id: params.id, baseId: params.id, ...options, chatAction }
     return save(state)
   }))
   orca.panels.handle("acrylic.import", (params) => exclusive(async () => {
-    const path = await chooseLocalFile()
-    if (!path) return null
+    const paths = await chooseLocalFiles()
+    if (!paths.length) return null
     const state = await read()
-    const record = await library.add(path)
-    state.imported.unshift(record)
-    const media = await library.materialize(record.id, state.imported)
+    const added = []
+    for (const filePath of paths) {
+      added.push(await library.add(filePath))
+    }
+    const [primary] = added
+    for (let i = added.length - 1; i >= 0; i--) {
+      state.imported.unshift(added[i])
+    }
+    const media = await library.materialize(primary.id, state.imported)
     const options = controls(params, state.selection)
-    await publishBackground(media, options)
-    state.selection = { id: record.id, ...options }
+    const randomChat = await buildRandomChat(state, { enabled: options.randomPerChat, seed: options.randomSeed })
+    const chatAction = buildActiveChatAction(primary.id, media, options, state.selection)
+    const hasBaseBackground = Boolean(state.selection.baseId || state.selection.id)
+    if (!hasBaseBackground) {
+      await publishBackground(media, { ...options, randomChat, chatAction })
+      state.selection = { id: primary.id, baseId: primary.id, ...options, chatAction }
+    } else {
+      await publishAcrylic(options.acrylic, { randomChat, readability: options.readability, chatAction })
+      state.selection = { ...state.selection, id: primary.id, ...options, chatAction }
+    }
     return save(state)
   }))
   orca.panels.handle("acrylic.remove", (params) => exclusive(async () => {
@@ -124,9 +223,24 @@ export default function activate(orca) {
     const index = state.imported.findIndex((record) => record?.id === params.id)
     if (index === -1) return list(state)
     state.imported.splice(index, 1)
-    if (state.selection.id === params.id) {
-      await publishBackground(null, state.selection)
-      state.selection = { ...state.selection, id: "" }
+    const randomChat = await buildRandomChat(state)
+    const removingBase = state.selection.baseId === params.id || (!state.selection.baseId && state.selection.id === params.id)
+    if (removingBase && state.imported.length === 0) {
+      const chatAction = buildClearAllAction(state.selection)
+      await publishBackground(null, { ...state.selection, randomChat, chatAction })
+      state.selection = { ...state.selection, id: "", baseId: "", chatAction }
+    } else if (removingBase) {
+      const chatAction = buildRemoveIdAction(params.id, state.selection)
+      const replacement = state.imported[0]
+      const media = await library.materialize(replacement.id, state.imported)
+      await publishBackground(media, { ...state.selection, randomChat, chatAction })
+      const nextId = state.selection.id === params.id ? replacement.id : state.selection.id
+      state.selection = { ...state.selection, id: nextId, baseId: replacement.id, chatAction }
+    } else {
+      const chatAction = buildRemoveIdAction(params.id, state.selection)
+      await publishAcrylic(state.selection.acrylic, { randomChat, readability: state.selection.readability, chatAction })
+      const nextId = state.selection.id === params.id ? (state.selection.baseId || "") : state.selection.id
+      state.selection = { ...state.selection, id: nextId, chatAction }
     }
     await library.remove(params.id)
     return save(state)
@@ -134,14 +248,74 @@ export default function activate(orca) {
   orca.panels.handle("acrylic.appearance", (params) => exclusive(async () => {
     const state = await read()
     const acrylic = normalizeAcrylic(params, state.selection.acrylic)
-    await publishAcrylic(acrylic)
+    const randomChat = await buildRandomChat(state)
+    await publishAcrylic(acrylic, {
+      randomChat,
+      readability: state.selection.readability,
+      chatAction: state.selection.chatAction,
+    })
     state.selection = { ...state.selection, acrylic }
+    return save(state)
+  }))
+  orca.panels.handle("acrylic.readability", (params) => exclusive(async () => {
+    const state = await read()
+    const readability = normalizeReadability(params, state.selection.readability)
+    const randomChat = await buildRandomChat(state)
+    await publishAcrylic(state.selection.acrylic, {
+      randomChat,
+      readability,
+      chatAction: state.selection.chatAction,
+    })
+    state.selection = { ...state.selection, readability }
+    return save(state)
+  }))
+  orca.panels.handle("acrylic.random", (params) => exclusive(async () => {
+    const state = await read()
+    const enabled = params?.enabled === true
+    const seed = enabled ? (state.selection.randomSeed || Date.now()) : state.selection.randomSeed
+    const randomChat = await buildRandomChat(state, { enabled, seed })
+    if (enabled && !state.selection.baseId && !state.selection.id && state.imported.length > 0) {
+      const first = state.imported[0]
+      const media = await library.materialize(first.id, state.imported)
+      await publishBackground(media, { ...state.selection, randomPerChat: true, randomSeed: seed, randomChat })
+      state.selection = { ...state.selection, id: first.id, baseId: first.id, randomPerChat: true, randomSeed: seed }
+    } else {
+      await publishAcrylic(state.selection.acrylic, {
+        randomChat,
+        readability: state.selection.readability,
+        chatAction: state.selection.chatAction,
+      })
+      state.selection = { ...state.selection, randomPerChat: enabled, randomSeed: seed }
+    }
+    return save(state)
+  }))
+  orca.panels.handle("acrylic.reshuffle", () => exclusive(async () => {
+    const state = await read()
+    const seed = Math.max(Date.now(), (state.selection.randomSeed || 0) + 1)
+    const randomChat = await buildRandomChat(state, { enabled: true, seed })
+    if (!randomChat.pool.length) throw new Error("本地背景库中还没有可用的图片，请先导入本地文件。")
+    const chatAction = buildClearAllAction(state.selection)
+    if (!state.selection.baseId && !state.selection.id && state.imported.length > 0) {
+      const first = state.imported[0]
+      const media = await library.materialize(first.id, state.imported)
+      await publishBackground(media, { ...state.selection, randomPerChat: true, randomSeed: seed, randomChat, chatAction })
+      state.selection = { ...state.selection, id: first.id, baseId: first.id, randomPerChat: true, randomSeed: seed, chatAction }
+    } else {
+      await publishAcrylic(state.selection.acrylic, {
+        randomChat,
+        readability: state.selection.readability,
+        chatAction,
+      })
+      state.selection = { ...state.selection, randomPerChat: true, randomSeed: seed, chatAction }
+    }
     return save(state)
   }))
   orca.panels.handle("acrylic.clear", () => exclusive(async () => {
     const state = await read()
-    await publishBackground(null, state.selection)
-    state.selection = { ...state.selection, id: "" }
+    const randomChat = await buildRandomChat(state)
+    const chatAction = buildClearAllAction(state.selection)
+    await publishBackground(null, { ...state.selection, randomChat, chatAction })
+    state.selection = { ...state.selection, id: "", baseId: "", chatAction }
     return save(state)
   }))
 

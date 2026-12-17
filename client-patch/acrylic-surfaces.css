@@ -12,13 +12,77 @@
 :root[data-theme-background][data-orca-acrylic]
   :is([data-right-sidebar-panel-card],
       .bg-sidebar.flex.flex-col.flex-1.min-w-0.overflow-hidden:has(> [data-right-sidebar-panel]),
-      .side-activity-bar-windows-inset) {
+      .side-activity-bar-windows-inset,
+      [data-shell-card] .side-activity-bar-windows-inset) {
   background-color: color-mix(
     in srgb,
     var(--sidebar) var(--oa-right-opacity, 70%),
     transparent
   );
   backdrop-filter: var(--oa-right-backdrop, blur(var(--oa-right-blur, 18px)) saturate(1.18));
+}
+
+#oa-bg-canvas {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  overflow: hidden;
+  background-color: var(--background);
+}
+
+#oa-bg-canvas .oa-bg-tile {
+  position: absolute;
+  overflow: hidden;
+  background-color: var(--background);
+  background-image: var(--oa-tile-image);
+  background-size: cover;
+  background-repeat: no-repeat;
+  background-position: center;
+}
+
+#oa-bg-canvas .oa-bg-tile .oa-bg-tile-video {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}
+
+#oa-bg-canvas .oa-bg-tile::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: var(
+    --orca-theme-background-veil,
+    color-mix(
+      in srgb,
+      var(--background) calc(100% - var(--orca-theme-background-opacity, 1) * 100%),
+      transparent
+    )
+  );
+}
+
+#oa-bg-canvas .oa-bg-tile[data-oa-tile-opacity]::after {
+  background: color-mix(
+    in srgb,
+    var(--background) calc(100% - var(--oa-tile-opacity, 1) * 100%),
+    transparent
+  );
+}
+
+#oa-bg-canvas .oa-bg-tile[data-oa-feather-top] {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0px, #000 var(--oa-feather-top, 36px));
+  mask-image: linear-gradient(to bottom, transparent 0px, #000 var(--oa-feather-top, 36px));
+}
+
+:root[data-theme-background][data-orca-acrylic][data-oa-has-active-chat-bg]
+  .theme-background-video {
+  opacity: 0;
 }
 
 :root[data-theme-background][data-orca-acrylic]
@@ -45,6 +109,8 @@
 
 :root[data-theme-background][data-orca-acrylic]
   [data-sidebar-content-shell] :is(.sticky.bg-worktree-sidebar, .bg-worktree-sidebar[data-index]),
+:root[data-theme-background][data-orca-acrylic]
+  [data-shell-card] [data-right-sidebar-panel-column],
 :root[data-theme-background][data-orca-acrylic]
   [data-right-sidebar-panel] > .bg-sidebar,
 :root[data-theme-background][data-orca-acrylic]
