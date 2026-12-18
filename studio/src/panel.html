@@ -51,6 +51,31 @@
     <details class="acrylic">
       <summary>亚克力材质</summary>
       <fieldset>
+        <legend>颜色深度与玻璃底色</legend>
+        <label class="field" for="global-tone">
+          <span class="spread"><span>全局颜色深度</span><output id="global-tone-output" for="global-tone">标准</output></span>
+          <input id="global-tone" type="range" min="-100" max="100" step="5" value="0">
+          <span class="range-scale"><span>更深</span><span>标准</span><span>更浅</span></span>
+        </label>
+        <div class="field">
+          <span>全局玻璃底色</span>
+          <div class="swatches" id="global-tint-swatches">
+            <button type="button" class="swatch is-active" data-global-tint="">跟随主题</button>
+            <button type="button" class="swatch" data-global-tint="#0E1117"><span class="dot" style="background:#0E1117"></span>黑曜</button>
+            <button type="button" class="swatch" data-global-tint="#142238"><span class="dot" style="background:#142238"></span>深海</button>
+            <button type="button" class="swatch" data-global-tint="#1F1D1A"><span class="dot" style="background:#1F1D1A"></span>暖炭</button>
+            <button type="button" class="swatch" data-global-tint="#231B33"><span class="dot" style="background:#231B33"></span>暮紫</button>
+            <button type="button" class="swatch" data-global-tint="#2A3444"><span class="dot" style="background:#2A3444"></span>极地</button>
+            <button type="button" class="swatch" data-global-tint="#DDE6F2"><span class="dot" style="background:#DDE6F2"></span>冷雾</button>
+          </div>
+          <div class="tint-row">
+            <input id="global-tint-picker" class="color-input is-auto" type="color" value="#0e1117" data-tint="" aria-label="自定义全局玻璃底色">
+            <span id="global-tint-label" class="tint-label">跟随主题</span>
+            <button id="acrylic-color-reset" type="button" class="mini">重置深浅</button>
+          </div>
+        </div>
+      </fieldset>
+      <fieldset>
         <legend>左侧栏</legend>
         <label class="field" for="left-opacity">
           <span class="spread"><span>底色不透明度</span><output for="left-opacity">65%</output></span>
@@ -60,6 +85,16 @@
           <span class="spread"><span>模糊强度</span><output for="left-blur">18 px</output></span>
           <input id="left-blur" type="range" min="0" max="40" step="2" value="18">
         </label>
+        <label class="field" for="left-tone">
+          <span class="spread"><span>颜色深度</span><output for="left-tone">标准</output></span>
+          <input id="left-tone" type="range" min="-100" max="100" step="5" value="0">
+        </label>
+        <div class="tint-row">
+          <span class="tint-title">区域底色</span>
+          <input id="left-tint" class="color-input is-auto" type="color" value="#0e1117" data-tint="" aria-label="左侧栏自定义底色">
+          <span id="left-tint-label" class="tint-label">跟随全局</span>
+          <button type="button" class="mini" data-clear-tint="left" hidden>清除</button>
+        </div>
       </fieldset>
       <fieldset>
         <legend>右侧栏</legend>
@@ -71,6 +106,16 @@
           <span class="spread"><span>模糊强度</span><output for="right-blur">18 px</output></span>
           <input id="right-blur" type="range" min="0" max="40" step="2" value="18">
         </label>
+        <label class="field" for="right-tone">
+          <span class="spread"><span>颜色深度</span><output for="right-tone">标准</output></span>
+          <input id="right-tone" type="range" min="-100" max="100" step="5" value="0">
+        </label>
+        <div class="tint-row">
+          <span class="tint-title">区域底色</span>
+          <input id="right-tint" class="color-input is-auto" type="color" value="#0e1117" data-tint="" aria-label="右侧栏自定义底色">
+          <span id="right-tint-label" class="tint-label">跟随全局</span>
+          <button type="button" class="mini" data-clear-tint="right" hidden>清除</button>
+        </div>
       </fieldset>
       <fieldset>
         <legend>聊天区背景</legend>
@@ -82,6 +127,16 @@
           <span class="spread"><span>模糊强度</span><output for="chat-blur">14 px</output></span>
           <input id="chat-blur" type="range" min="0" max="40" step="2" value="14">
         </label>
+        <label class="field" for="chat-tone">
+          <span class="spread"><span>颜色深度</span><output for="chat-tone">标准</output></span>
+          <input id="chat-tone" type="range" min="-100" max="100" step="5" value="0">
+        </label>
+        <div class="tint-row">
+          <span class="tint-title">区域底色</span>
+          <input id="chat-tint" class="color-input is-auto" type="color" value="#0e1117" data-tint="" aria-label="聊天区背景自定义底色">
+          <span id="chat-tint-label" class="tint-label">跟随全局</span>
+          <button type="button" class="mini" data-clear-tint="chat" hidden>清除</button>
+        </div>
       </fieldset>
       <fieldset>
         <legend>聊天输入框</legend>
@@ -93,6 +148,41 @@
           <span class="spread"><span>模糊强度</span><output for="composer-blur">18 px</output></span>
           <input id="composer-blur" type="range" min="0" max="40" step="2" value="18">
         </label>
+        <label class="field" for="composer-tone">
+          <span class="spread"><span>颜色深度</span><output for="composer-tone">标准</output></span>
+          <input id="composer-tone" type="range" min="-100" max="100" step="5" value="0">
+        </label>
+        <div class="tint-row">
+          <span class="tint-title">区域底色</span>
+          <input id="composer-tint" class="color-input is-auto" type="color" value="#0e1117" data-tint="" aria-label="聊天输入框自定义底色">
+          <span id="composer-tint-label" class="tint-label">跟随全局</span>
+          <button type="button" class="mini" data-clear-tint="composer" hidden>清除</button>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>聊天消息框（输入与 AI 输出）</legend>
+        <label class="spread switch">
+          <span>AI 输出显示半透明框</span>
+          <input id="bubble-enabled" type="checkbox" checked>
+        </label>
+        <label class="field" for="bubble-opacity">
+          <span class="spread"><span>底色不透明度</span><output for="bubble-opacity">25%</output></span>
+          <input id="bubble-opacity" type="range" min="0" max="100" step="5" value="25">
+        </label>
+        <label class="field" for="bubble-blur">
+          <span class="spread"><span>模糊强度</span><output for="bubble-blur">0 px</output></span>
+          <input id="bubble-blur" type="range" min="0" max="40" step="2" value="0">
+        </label>
+        <label class="field" for="bubble-tone">
+          <span class="spread"><span>颜色深度</span><output for="bubble-tone">标准</output></span>
+          <input id="bubble-tone" type="range" min="-100" max="100" step="5" value="0">
+        </label>
+        <div class="tint-row">
+          <span class="tint-title">区域底色</span>
+          <input id="bubble-tint" class="color-input is-auto" type="color" value="#0e1117" data-tint="" aria-label="聊天消息框自定义底色">
+          <span id="bubble-tint-label" class="tint-label">跟随全局</span>
+          <button type="button" class="mini" data-clear-tint="bubble" hidden>清除</button>
+        </div>
       </fieldset>
       <button id="acrylic-apply" type="button">应用亚克力效果</button>
     </details>
@@ -121,6 +211,24 @@
           <span>小图标柔光增强</span>
           <input id="text-icon-halo" type="checkbox">
         </label>
+        <label class="field" for="text-inline-code-style">
+          <span>行内代码文字颜色</span>
+          <select id="text-inline-code-style">
+            <option value="colorful">多彩渐变（去白底）</option>
+            <option value="rose">玫红（去白底）</option>
+            <option value="violet">紫罗兰（去白底）</option>
+            <option value="blue">钴蓝（去白底）</option>
+            <option value="teal">青绿（去白底）</option>
+            <option value="amber">琥珀橙（去白底）</option>
+            <option value="custom">自定义颜色…</option>
+            <option value="native">跟随 Orca 原生</option>
+          </select>
+        </label>
+        <div class="tint-row" id="text-inline-code-color-row" hidden>
+          <span class="tint-title">自定义色</span>
+          <input id="text-inline-code-color" class="color-input" type="color" value="#6d28d9" aria-label="自定义行内代码文字颜色">
+          <span id="text-inline-code-color-label" class="tint-label">#6D28D9</span>
+        </div>
       </fieldset>
       <fieldset>
         <legend>字重、字体与排版</legend>

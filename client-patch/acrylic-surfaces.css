@@ -3,7 +3,7 @@
   :is([data-sidebar-content-shell], [data-app-rail-nav], nav.group\/rail.bg-worktree-sidebar, .titlebar-left:not(.titlebar-left-floating)) {
   background-color: color-mix(
     in srgb,
-    var(--worktree-sidebar) var(--oa-left-opacity, 65%),
+    var(--oa-left-surface, var(--worktree-sidebar)) var(--oa-left-opacity, 65%),
     transparent
   );
   backdrop-filter: var(--oa-left-backdrop, blur(var(--oa-left-blur, 18px)) saturate(1.18));
@@ -16,7 +16,7 @@
       [data-shell-card] .side-activity-bar-windows-inset) {
   background-color: color-mix(
     in srgb,
-    var(--sidebar) var(--oa-right-opacity, 70%),
+    var(--oa-right-surface, var(--sidebar)) var(--oa-right-opacity, 70%),
     transparent
   );
   backdrop-filter: var(--oa-right-backdrop, blur(var(--oa-right-blur, 18px)) saturate(1.18));
@@ -28,7 +28,7 @@
   z-index: -1;
   pointer-events: none;
   overflow: hidden;
-  background-color: var(--background);
+  background-color: transparent;
 }
 
 #oa-bg-canvas .oa-bg-tile {
@@ -80,9 +80,97 @@
   mask-image: linear-gradient(to bottom, transparent 0px, #000 var(--oa-feather-top, 36px));
 }
 
+#oa-bg-canvas .oa-bg-tile[data-oa-feather-bottom] {
+  -webkit-mask-image: linear-gradient(to top, transparent 0px, #000 var(--oa-feather-bottom, 36px));
+  mask-image: linear-gradient(to top, transparent 0px, #000 var(--oa-feather-bottom, 36px));
+}
+
+#oa-bg-canvas .oa-bg-tile[data-oa-feather-top][data-oa-feather-bottom] {
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0px,
+    #000 var(--oa-feather-top, 36px),
+    #000 calc(100% - var(--oa-feather-bottom, 36px)),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0px,
+    #000 var(--oa-feather-top, 36px),
+    #000 calc(100% - var(--oa-feather-bottom, 36px)),
+    transparent 100%
+  );
+}
+
 :root[data-theme-background][data-orca-acrylic][data-oa-has-active-chat-bg]
   .theme-background-video {
   opacity: 0;
+}
+
+:root[data-theme-background][data-orca-acrylic]
+  :is([data-tab-group-strip-id],
+      [data-shell-card] [data-tab-group-strip-id],
+      [data-shell-card] [data-workspace-shell-content][data-shell-card-below-header] [data-tab-group-strip-id][data-shell-top-strip],
+      [data-shell-card] [data-workspace-shell-content][data-shell-card-below-header] [data-creation-tab-strip],
+      [data-shell-card] [data-workspace-shell-content][data-shell-card-below-header] [data-teammate-viewing-row],
+      [data-shell-card] .titlebar,
+      [data-shell-card] .titlebar-left-floating,
+      .titlebar,
+      .titlebar-left-floating) {
+  background-color: color-mix(
+    in srgb,
+    var(--oa-chat-surface, var(--chat-canvas)) var(--oa-chat-opacity, 55%),
+    transparent
+  );
+  backdrop-filter: var(--oa-chat-backdrop, blur(var(--oa-chat-blur, 14px)) saturate(1.18));
+  --tab-active: color-mix(
+    in srgb,
+    var(--foreground) 14%,
+    color-mix(
+      in srgb,
+      var(--oa-chat-surface, var(--chat-canvas)) min(100%, calc(var(--oa-chat-opacity, 55%) + 18%)),
+      transparent
+    )
+  );
+  --strip-bg-unfocused-group: color-mix(
+    in srgb,
+    var(--oa-chat-surface, var(--chat-canvas)) var(--oa-chat-opacity, 55%),
+    transparent
+  );
+  --pill-active-bg-unfocused-group: color-mix(
+    in srgb,
+    var(--foreground) 10%,
+    color-mix(
+      in srgb,
+      var(--oa-chat-surface, var(--chat-canvas)) min(100%, calc(var(--oa-chat-opacity, 55%) + 12%)),
+      transparent
+    )
+  );
+}
+
+:root[data-theme-background][data-orca-acrylic]
+  :is(.terminal-tab-strip > [data-active-tab-dock],
+      [data-shell-card] .terminal-tab-strip > [data-active-tab-dock]) {
+  --tab-dock-fill: color-mix(
+    in srgb,
+    var(--oa-chat-surface, var(--chat-canvas)) min(100%, calc(var(--oa-chat-opacity, 55%) + 18%)),
+    transparent
+  );
+  --tab-dock-base: transparent;
+}
+
+:root[data-theme-background][data-orca-acrylic]
+  .terminal-tab-strip > [data-active-tab-dock]::before {
+  backdrop-filter: blur(8px);
+}
+
+:root[data-theme-background][data-orca-acrylic]
+  .app-shell-frame[data-shell-card] {
+  box-shadow: inset calc(-1 * var(--shell-card-inset)) 0 0 color-mix(
+    in srgb,
+    var(--oa-right-surface, var(--sidebar)) var(--oa-right-opacity, 70%),
+    transparent
+  );
 }
 
 :root[data-theme-background][data-orca-acrylic]
@@ -90,7 +178,7 @@
   [data-native-chat-root] {
   background-color: color-mix(
     in srgb,
-    var(--chat-canvas) var(--oa-chat-opacity, 55%),
+    var(--oa-chat-surface, var(--chat-canvas)) var(--oa-chat-opacity, 55%),
     transparent
   );
   backdrop-filter: var(--oa-chat-backdrop, blur(var(--oa-chat-blur, 14px)) saturate(1.18));
@@ -98,13 +186,50 @@
 
 :root[data-theme-background][data-orca-acrylic]
   :is([data-native-chat-root] .native-chat-composer-card,
+      [data-native-chat-root] [data-native-chat-composer-tray-frame],
       .rounded-xl.border-chat-composer-border.bg-chat-composer-surface) {
   background-color: color-mix(
     in srgb,
-    var(--chat-composer-surface) var(--oa-composer-opacity, 55%),
+    var(--oa-composer-surface, var(--chat-composer-surface)) var(--oa-composer-opacity, 55%),
     transparent
   );
   backdrop-filter: var(--oa-composer-backdrop, blur(var(--oa-composer-blur, 18px)) saturate(1.2));
+}
+
+:root[data-theme-background][data-orca-acrylic]
+  [data-native-chat-root] [data-native-chat-composer-tray-stack] [data-native-chat-composer-tray-column] [data-native-chat-composer-tray-frame] {
+  border-bottom-width: 1px;
+  border-bottom-left-radius: calc(var(--radius, 0.625rem) * 1.4);
+  border-bottom-right-radius: calc(var(--radius, 0.625rem) * 1.4);
+  margin-bottom: 0.375rem;
+  padding-bottom: 0;
+}
+
+:root[data-theme-background][data-orca-acrylic]
+  [data-native-chat-root] [data-native-chat-composer-tray-frame] .hover\:bg-accent:hover {
+  background-color: color-mix(in srgb, var(--foreground) 8%, transparent);
+}
+
+:root[data-theme-background][data-orca-acrylic]
+  [data-native-chat-root] .bg-chat-user-surface {
+  background-color: var(--oa-bubble-bg, var(--chat-user-surface));
+  backdrop-filter: var(--oa-bubble-backdrop, none);
+}
+
+:root[data-theme-background][data-orca-acrylic]
+  [data-native-chat-root] [data-native-chat-message-author="agent"]:not(:empty) {
+  box-sizing: border-box;
+  border-radius: var(--oa-assistant-radius, calc(var(--radius, 0.625rem) * 1.4));
+  border: var(--oa-assistant-border-width, 1px) solid var(--oa-assistant-border, var(--chat-user-border));
+  padding-inline: var(--oa-assistant-padding-x, calc(var(--spacing, 0.25rem) * 3.5));
+  padding-block: var(--oa-assistant-padding-y, calc(var(--spacing, 0.25rem) * 2.5));
+  background-color: var(--oa-assistant-bg, var(--oa-bubble-bg, var(--chat-user-surface)));
+  backdrop-filter: var(--oa-assistant-backdrop, var(--oa-bubble-backdrop, none));
+}
+
+:root[data-theme-background][data-orca-acrylic]
+  [data-native-chat-root] [data-native-chat-message-author="agent"]:has(> [data-native-chat-reply-actions]) {
+  padding-bottom: var(--oa-assistant-padding-y-actions, calc(var(--spacing, 0.25rem) * 1.75));
 }
 
 :root[data-theme-background][data-orca-acrylic]
@@ -122,7 +247,7 @@
   [data-right-sidebar-panel] .bg-card {
   background-color: color-mix(
     in srgb,
-    var(--card) min(100%, calc(var(--oa-right-opacity, 70%) + 12%)),
+    var(--oa-right-surface, var(--card)) min(100%, calc(var(--oa-right-opacity, 70%) + 12%)),
     transparent
   );
 }

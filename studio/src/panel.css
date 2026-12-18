@@ -55,6 +55,57 @@ output { font-variant-numeric: tabular-nums; color: var(--orca-muted-foreground)
 }
 .acrylic legend { padding-inline: 4px; }
 .section-actions { margin-top: 10px; }
+.range-scale {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--orca-muted-foreground);
+  margin-top: -3px;
+}
+.swatches { display: flex; flex-wrap: wrap; gap: 6px; }
+button.swatch {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  font-size: 12px;
+  border-radius: 999px;
+}
+button.swatch.is-active {
+  border-color: var(--orca-primary);
+  box-shadow: inset 0 0 0 1px var(--orca-primary);
+}
+.swatch .dot {
+  inline-size: 10px;
+  block-size: 10px;
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--orca-foreground) 25%, transparent);
+  flex: none;
+}
+.tint-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.tint-title { font-size: 12px; color: var(--orca-muted-foreground); flex: none; }
+.tint-label {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--orca-muted-foreground);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+input[type="color"].color-input {
+  inline-size: 26px;
+  block-size: 22px;
+  padding: 1px;
+  border: 1px solid var(--orca-border);
+  border-radius: 5px;
+  background: var(--orca-secondary);
+  cursor: pointer;
+  flex: none;
+}
+input[type="color"].color-input.is-auto { opacity: 0.55; border-style: dashed; }
+button.mini { padding: 3px 8px; font-size: 12px; flex: none; }
 p { margin: 0; }
 #status:empty { display: none; }
 #status[data-error] { color: var(--orca-destructive); }

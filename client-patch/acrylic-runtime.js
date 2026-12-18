@@ -10,6 +10,7 @@
   const storageKey = "orca-acrylic.chat-state.v1"
   const acrylicBackground = /orca-plugin-image:\/\/installed\/local\.orca-acrylic-background\/([a-f0-9]{64}|[a-f0-9]{32}|dev)\//
   const chatSurfaceSelector = ":is([data-terminal-chat-pane], [data-structured-agent-session-overlay-tab-id], [data-room-overlay-tab-id]) [data-native-chat-root]"
+  const layoutPaneSelector = "[data-tab-group-body-id], [data-browser-overlay-tab-id], .pane[data-leaf-id]"
   const neighborTolerance = 28
 
   let revision = null
@@ -209,9 +210,9 @@
     return 32
   }
 
-  function computeBackgroundTiles(panes, viewportWidth, viewportHeight) {
+  function computeBackgroundTiles(panes, viewportWidth, viewportHeight, obstacles = []) {
     if (!panes.length) return []
-    if (panes.length === 1) {
+    if (panes.length === 1 && !obstacles.length) {
       return [{
         key: panes[0].key,
         image: panes[0].image,
@@ -222,20 +223,22 @@
         width: viewportWidth,
         height: viewportHeight,
         featherTop: 0,
+        featherBottom: 0,
       }]
     }
 
+    const allPanes = obstacles.length ? [...panes, ...obstacles] : panes
     const tiles = panes.map((pane) => {
-      const leftNeighbors = panes.filter(
+      const leftNeighbors = allPanes.filter(
         (other) => other !== pane && other.right <= pane.left + neighborTolerance && verticalOverlap(pane, other) > 10
       )
-      const rightNeighbors = panes.filter(
+      const rightNeighbors = allPanes.filter(
         (other) => other !== pane && other.left >= pane.right - neighborTolerance && verticalOverlap(pane, other) > 10
       )
-      const topNeighbors = panes.filter(
+      const topNeighbors = allPanes.filter(
         (other) => other !== pane && other.bottom <= pane.top + neighborTolerance && horizontalOverlap(pane, other) > 10
       )
-      const bottomNeighbors = panes.filter(
+      const bottomNeighbors = allPanes.filter(
         (other) => other !== pane && other.top >= pane.bottom - neighborTolerance && horizontalOverlap(pane, other) > 10
       )
 
@@ -256,6 +259,7 @@
       }
 
       let bottom = viewportHeight
+      let featherBottom = 0
       if (bottomNeighbors.length) {
         const nearestTop = Math.min(...bottomNeighbors.map((other) => other.top))
         const gap = Math.round(nearestTop - pane.bottom)
@@ -263,6 +267,9 @@
         bottom = gap >= 16
           ? Math.min(viewportHeight, Math.round(pane.bottom + 2 + overlap))
           : Math.min(viewportHeight, Math.round(pane.bottom + overlap / 2))
+        if (bottomNeighbors.every((other) => other.isObstacle === true)) {
+          featherBottom = overlap
+        }
       }
 
       return {
@@ -275,11 +282,43 @@
         width: Math.max(1, right - Math.max(0, left)),
         height: Math.max(1, bottom - Math.max(0, top)),
         featherTop,
+        featherBottom,
       }
     })
 
     tiles.sort((a, b) => (a.top - b.top) || (a.left - b.left))
     return tiles
+  }
+
+  function collectNonChatPanes(visiblePanes) {
+    const obstacles = []
+    const elements = []
+    for (const el of document.querySelectorAll(layoutPaneSelector)) {
+      if (el.closest("[data-floating-terminal-panel]")) continue
+      if (!isElementVisible(el)) continue
+      const rect = el.getBoundingClientRect()
+      if (rect.width <= 20 || rect.height <= 20) continue
+      const overlapsChat = visiblePanes.some(
+        (pane) => horizontalOverlap(pane, rect) > 20 && verticalOverlap(pane, rect) > 20
+      )
+      if (overlapsChat) continue
+      const duplicate = obstacles.some(
+        (existing) => Math.abs(existing.left - rect.left) < 12
+          && Math.abs(existing.top - rect.top) < 12
+          && Math.abs(existing.right - rect.right) < 12
+          && Math.abs(existing.bottom - rect.bottom) < 12
+      )
+      if (duplicate) continue
+      elements.push(el)
+      obstacles.push({
+        isObstacle: true,
+        left: rect.left,
+        top: rect.top,
+        right: rect.right,
+        bottom: rect.bottom,
+      })
+    }
+    return { obstacles, elements }
   }
 
   function ensureCanvas() {
@@ -402,6 +441,16 @@
         if (el.hasAttribute("data-oa-feather-top")) el.removeAttribute("data-oa-feather-top")
         if (el.style.getPropertyValue("--oa-feather-top")) el.style.removeProperty("--oa-feather-top")
       }
+      if (tile.featherBottom > 0) {
+        const featherBottomPx = tile.featherBottom + "px"
+        if (el.style.getPropertyValue("--oa-feather-bottom") !== featherBottomPx) {
+          el.style.setProperty("--oa-feather-bottom", featherBottomPx)
+        }
+        if (!el.hasAttribute("data-oa-feather-bottom")) el.setAttribute("data-oa-feather-bottom", "")
+      } else {
+        if (el.hasAttribute("data-oa-feather-bottom")) el.removeAttribute("data-oa-feather-bottom")
+        if (el.style.getPropertyValue("--oa-feather-bottom")) el.style.removeProperty("--oa-feather-bottom")
+      }
       syncTileVideo(el, tile.video)
     }
     root.setAttribute("data-oa-has-active-chat-bg", "")
@@ -456,7 +505,8 @@
     }
 
     processPendingAction(visiblePanes)
-    syncResizeTargets(visibleRoots)
+    const { obstacles, elements: obstacleElements } = collectNonChatPanes(visiblePanes)
+    syncResizeTargets([...visibleRoots, ...obstacleElements])
 
     const hasPinnedVisible = visiblePanes.some((pane) => pinnedAssignments.has(pane.key))
     const shouldRenderCanvas = (randomEnabled && randomPool.length > 0) || hasPinnedVisible
@@ -498,7 +548,7 @@
       }
     })
 
-    const tiles = computeBackgroundTiles(styledPanes, window.innerWidth, window.innerHeight)
+    const tiles = computeBackgroundTiles(styledPanes, window.innerWidth, window.innerHeight, obstacles)
     renderTiles(tiles)
   }
 

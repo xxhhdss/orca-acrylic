@@ -13,18 +13,38 @@ const clear = get("clear")
 const importButton = get("import")
 const removeButton = get("remove")
 const applyAcrylic = get("acrylic-apply")
+const resetAcrylicColor = get("acrylic-color-reset")
+const globalTone = get("global-tone")
+const globalToneOutput = get("global-tone-output")
+const globalTintPicker = get("global-tint-picker")
+const globalTintLabel = get("global-tint-label")
+const globalTintSwatches = Array.from(document.querySelectorAll("[data-global-tint]"))
+const bubbleEnabled = get("bubble-enabled")
+const acrylicRegions = ["left", "right", "chat", "composer", "bubble"]
+const acrylicRangeControls = acrylicRegions.flatMap((region) => [
+  get(region + "-opacity"),
+  get(region + "-blur"),
+  get(region + "-tone"),
+])
+const acrylicTintControls = acrylicRegions.map((region) => get(region + "-tint"))
+const clearTintButtons = Array.from(document.querySelectorAll("[data-clear-tint]"))
+const acrylicControls = [
+  globalTone,
+  globalTintPicker,
+  bubbleEnabled,
+  ...acrylicRangeControls,
+  ...acrylicTintControls,
+]
 const applyReadability = get("readability-apply")
 const presetReadability = get("readability-preset")
 const resetReadability = get("readability-reset")
 const fontPreset = get("text-font-preset")
 const fontCustomField = get("text-font-custom-field")
 const fontCustom = get("text-font-custom")
-const acrylicControls = [
-  "left-opacity", "left-blur",
-  "right-opacity", "right-blur",
-  "chat-opacity", "chat-blur",
-  "composer-opacity", "composer-blur",
-].map(get)
+const inlineCodeStyle = get("text-inline-code-style")
+const inlineCodeColorRow = get("text-inline-code-color-row")
+const inlineCodeColor = get("text-inline-code-color")
+const inlineCodeColorLabel = get("text-inline-code-color-label")
 const readabilityRangeControls = [
   "text-contrast",
   "text-halo",
@@ -35,6 +55,8 @@ const readabilityRangeControls = [
 const readabilityControls = [
   ...readabilityRangeControls,
   get("text-icon-halo"),
+  inlineCodeStyle,
+  inlineCodeColor,
   get("text-weight"),
   fontPreset,
   fontCustom,
@@ -53,6 +75,8 @@ const recommendedReadability = {
   fontFamily: "Noto Sans SC",
   fontSizeDelta: 0.5,
   letterSpacing: 0.01,
+  inlineCodeStyle: "colorful",
+  inlineCodeColor: "#6D28D9",
 }
 const defaultReadability = {
   contrast: 0,
@@ -63,6 +87,8 @@ const defaultReadability = {
   fontFamily: "",
   fontSizeDelta: 0,
   letterSpacing: 0,
+  inlineCodeStyle: "native",
+  inlineCodeColor: "#6D28D9",
 }
 
 const bridge = window.orca.plugin
@@ -83,9 +109,11 @@ function setStatus(message = "", error = false) {
 
 function updateControls() {
   importButton.disabled = strength.disabled = motion.disabled = randomPerChat.disabled = busy
-  applyAcrylic.disabled = busy
+  applyAcrylic.disabled = resetAcrylicColor.disabled = busy
   applyReadability.disabled = presetReadability.disabled = resetReadability.disabled = busy
   for (const input of acrylicControls) input.disabled = busy
+  for (const btn of globalTintSwatches) btn.disabled = busy
+  for (const btn of clearTintButtons) btn.disabled = busy
   for (const input of readabilityControls) input.disabled = busy
   list.disabled = busy || !items.length
   removeButton.disabled = busy || !list.value
@@ -96,14 +124,74 @@ function updateControls() {
   clear.disabled = busy || !hasBackground
   get("current").hidden = !active || active !== list.value
   fontCustomField.hidden = fontPreset.value !== "__custom__"
+  inlineCodeColorRow.hidden = inlineCodeStyle.value !== "custom"
+}
+
+function formatToneLabel(value) {
+  const num = Number(value)
+  if (!Number.isFinite(num) || num === 0) return "标准"
+  return num < 0 ? "更深 " + Math.abs(num) : "更浅 " + num
+}
+
+function setGlobalTintUI(hex) {
+  const clean = typeof hex === "string" ? hex.trim().toUpperCase() : ""
+  globalTintPicker.dataset.tint = clean
+  globalTintPicker.classList.toggle("is-auto", !clean)
+  if (clean) globalTintPicker.value = clean.toLowerCase()
+  globalTintLabel.textContent = clean || "跟随主题"
+  for (const btn of globalTintSwatches) {
+    btn.classList.toggle("is-active", (btn.dataset.globalTint || "").toUpperCase() === clean)
+  }
+  for (const region of acrylicRegions) {
+    const picker = get(region + "-tint")
+    if (!picker.dataset.tint) {
+      picker.value = (clean || "#0E1117").toLowerCase()
+    }
+  }
+}
+
+function setRegionTintUI(region, hex) {
+  const clean = typeof hex === "string" ? hex.trim().toUpperCase() : ""
+  const picker = get(region + "-tint")
+  const label = get(region + "-tint-label")
+  const clearBtn = document.querySelector('[data-clear-tint="' + region + '"]')
+  picker.dataset.tint = clean
+  picker.classList.toggle("is-auto", !clean)
+  picker.value = (clean || globalTintPicker.dataset.tint || "#0E1117").toLowerCase()
+  label.textContent = clean || "跟随全局"
+  if (clearBtn) clearBtn.hidden = !clean
+}
+
+function syncGlobalToneUI() {
+  const tones = acrylicRegions.map((region) => Number(get(region + "-tone").value))
+  const uniform = tones.every((value) => value === tones[0])
+  if (uniform) {
+    globalTone.value = String(tones[0])
+    globalToneOutput.value = formatToneLabel(tones[0])
+  } else {
+    const avg = Math.round(tones.reduce((sum, value) => sum + value, 0) / tones.length / 5) * 5
+    globalTone.value = String(avg)
+    globalToneOutput.value = "分区域"
+  }
 }
 
 function currentAcrylic() {
+  const regionConfig = (region) => ({
+    opacity: Number(get(region + "-opacity").value),
+    blur: Number(get(region + "-blur").value),
+    tone: Number(get(region + "-tone").value),
+    tint: get(region + "-tint").dataset.tint || "",
+  })
   return {
-    left: { opacity: Number(get("left-opacity").value), blur: Number(get("left-blur").value) },
-    right: { opacity: Number(get("right-opacity").value), blur: Number(get("right-blur").value) },
-    chat: { opacity: Number(get("chat-opacity").value), blur: Number(get("chat-blur").value) },
-    composer: { opacity: Number(get("composer-opacity").value), blur: Number(get("composer-blur").value) },
+    globalTint: globalTintPicker.dataset.tint || "",
+    left: regionConfig("left"),
+    right: regionConfig("right"),
+    chat: regionConfig("chat"),
+    composer: regionConfig("composer"),
+    bubble: {
+      enabled: bubbleEnabled.checked,
+      ...regionConfig("bubble"),
+    },
   }
 }
 
@@ -118,6 +206,8 @@ function currentReadability() {
     fontFamily,
     fontSizeDelta: Number(get("text-size-delta").value),
     letterSpacing: Number(get("text-letter-spacing").value),
+    inlineCodeStyle: inlineCodeStyle.value,
+    inlineCodeColor: inlineCodeColor.value.toUpperCase(),
   }
 }
 
@@ -133,7 +223,12 @@ function currentOptions() {
 
 function updateAcrylicLabel(input) {
   const output = document.querySelector('output[for="' + input.id + '"]')
-  output.value = input.value + (input.id.endsWith("-blur") ? " px" : "%")
+  if (!output) return
+  if (input.id.endsWith("-tone")) {
+    output.value = formatToneLabel(input.value)
+  } else {
+    output.value = input.value + (input.id.endsWith("-blur") ? " px" : "%")
+  }
 }
 
 function updateReadabilityLabel(input) {
@@ -171,6 +266,13 @@ function applyReadabilityToForm(values) {
     fontCustom.value = family
   }
   fontCustomField.hidden = fontPreset.value !== "__custom__"
+  inlineCodeStyle.value = r.inlineCodeStyle || "colorful"
+  const codeHex = typeof r.inlineCodeColor === "string" && /^#[0-9a-f]{6}$/i.test(r.inlineCodeColor)
+    ? r.inlineCodeColor.toUpperCase()
+    : "#6D28D9"
+  inlineCodeColor.value = codeHex.toLowerCase()
+  inlineCodeColorLabel.textContent = codeHex
+  inlineCodeColorRow.hidden = inlineCodeStyle.value !== "custom"
   for (const input of readabilityRangeControls) updateReadabilityLabel(input)
 }
 
@@ -211,14 +313,22 @@ function updateApplied(selection) {
   motion.checked = selection.motion
   randomPerChat.checked = selection.randomPerChat === true
   if (selection.acrylic) {
-    for (const input of acrylicControls) {
-      const [side, property] = input.id.split("-")
-      const value = selection.acrylic[side]?.[property]
-      if (value !== undefined) {
-        input.value = String(value)
-        updateAcrylicLabel(input)
+    setGlobalTintUI(selection.acrylic.globalTint || "")
+    bubbleEnabled.checked = selection.acrylic.bubble?.enabled !== false
+    for (const region of acrylicRegions) {
+      const config = selection.acrylic[region]
+      if (!config) continue
+      for (const property of ["opacity", "blur", "tone"]) {
+        const input = get(region + "-" + property)
+        const value = config[property]
+        if (input && value !== undefined) {
+          input.value = String(value)
+          updateAcrylicLabel(input)
+        }
       }
+      setRegionTintUI(region, config.tint || "")
     }
+    syncGlobalToneUI()
   }
   if (selection.readability) {
     applyReadabilityToForm(selection.readability)
@@ -281,6 +391,36 @@ randomPerChat.addEventListener("change", () => void run("正在更新随机背�
 reshuffle.addEventListener("click", () => void run("正在重新随机背景…", "acrylic.reshuffle", {}))
 clear.addEventListener("click", () => void run("正在关闭背景…", "acrylic.clear"))
 applyAcrylic.addEventListener("click", () => void run("正在应用亚克力效果…", "acrylic.appearance", currentAcrylic()))
+resetAcrylicColor.addEventListener("click", () => {
+  setGlobalTintUI("")
+  for (const region of acrylicRegions) {
+    const toneInput = get(region + "-tone")
+    toneInput.value = "0"
+    updateAcrylicLabel(toneInput)
+    setRegionTintUI(region, "")
+  }
+  syncGlobalToneUI()
+  void run("正在重置颜色深度与底色…", "acrylic.appearance", currentAcrylic())
+})
+globalTone.addEventListener("input", () => {
+  for (const region of acrylicRegions) {
+    const toneInput = get(region + "-tone")
+    toneInput.value = globalTone.value
+    updateAcrylicLabel(toneInput)
+  }
+  globalToneOutput.value = formatToneLabel(globalTone.value)
+})
+globalTintPicker.addEventListener("input", () => setGlobalTintUI(globalTintPicker.value))
+for (const btn of globalTintSwatches) {
+  btn.addEventListener("click", () => setGlobalTintUI(btn.dataset.globalTint || ""))
+}
+for (const region of acrylicRegions) {
+  const picker = get(region + "-tint")
+  picker.addEventListener("input", () => setRegionTintUI(region, picker.value))
+}
+for (const btn of clearTintButtons) {
+  btn.addEventListener("click", () => setRegionTintUI(btn.dataset.clearTint, ""))
+}
 applyReadability.addEventListener("click", () => void run("正在应用文字清晰度…", "acrylic.readability", currentReadability()))
 presetReadability.addEventListener("click", () => {
   applyReadabilityToForm(recommendedReadability)
@@ -294,7 +434,18 @@ fontPreset.addEventListener("change", () => {
   fontCustomField.hidden = fontPreset.value !== "__custom__"
   if (!fontCustomField.hidden) fontCustom.focus()
 })
-for (const input of acrylicControls) input.addEventListener("input", () => updateAcrylicLabel(input))
+inlineCodeStyle.addEventListener("change", () => {
+  inlineCodeColorRow.hidden = inlineCodeStyle.value !== "custom"
+})
+inlineCodeColor.addEventListener("input", () => {
+  inlineCodeColorLabel.textContent = inlineCodeColor.value.toUpperCase()
+})
+for (const input of acrylicRangeControls) {
+  input.addEventListener("input", () => {
+    updateAcrylicLabel(input)
+    if (input.id.endsWith("-tone")) syncGlobalToneUI()
+  })
+}
 for (const input of readabilityRangeControls) input.addEventListener("input", () => updateReadabilityLabel(input))
 bridge.on("acrylic.changed", (selection) => { if (!busy) updateApplied(selection) })
 void run("正在读取本地背景库…", "acrylic.list", {})

@@ -9,10 +9,12 @@ const execute = promisify(execFile)
 const themes = ["themes/light.json", "themes/dark.json"]
 
 export const acrylicDefaults = {
-  left: { opacity: 65, blur: 18 },
-  right: { opacity: 70, blur: 18 },
-  chat: { opacity: 55, blur: 14 },
-  composer: { opacity: 55, blur: 18 },
+  globalTint: "",
+  left: { opacity: 65, blur: 18, tone: 0, tint: "" },
+  right: { opacity: 70, blur: 18, tone: 0, tint: "" },
+  chat: { opacity: 55, blur: 14, tone: 0, tint: "" },
+  composer: { opacity: 55, blur: 18, tone: 0, tint: "" },
+  bubble: { enabled: true, opacity: 25, blur: 0, tone: 0, tint: "" },
 }
 
 export const readabilityDefaults = {
@@ -24,27 +26,62 @@ export const readabilityDefaults = {
   fontFamily: "",
   fontSizeDelta: 0,
   letterSpacing: 0,
+  inlineCodeStyle: "colorful",
+  inlineCodeColor: "#6D28D9",
 }
 
 const allowedFontWeights = new Set([0, 400, 450, 500, 550, 600])
 const genericFontFamilies = new Set(["sans-serif", "serif", "monospace", "system-ui", "ui-sans-serif", "ui-serif", "ui-monospace"])
+const inlineCodePresets = {
+  rose: { light: "#BE185D", dark: "#F472B6" },
+  violet: { light: "#6D28D9", dark: "#C084FC" },
+  blue: { light: "#1D4ED8", dark: "#60A5FA" },
+  teal: { light: "#0F766E", dark: "#2DD4BF" },
+  amber: { light: "#B45309", dark: "#FBBF24" },
+}
+const allowedInlineCodeStyles = new Set(["colorful", "rose", "violet", "blue", "teal", "amber", "custom", "native"])
+
+export function sanitizeHexColor(value, fallback = "") {
+  if (typeof value !== "string") return fallback
+  const trimmed = value.trim()
+  if (!trimmed || trimmed.toLowerCase() === "auto") return ""
+  const match = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(trimmed)
+  if (!match) return fallback
+  let hex = match[1]
+  if (hex.length === 3) hex = hex[0] + hex[0] + hex[1] + hex[1] + hex[2] + hex[2]
+  return "#" + hex.toUpperCase()
+}
 
 export function normalizeAcrylic(input, fallback = acrylicDefaults) {
-  function clamp(value, maximum, preset) {
-    return Number.isFinite(value) ? Math.round(Math.max(0, Math.min(maximum, value))) : preset
+  function clamp(value, minimum, maximum, preset) {
+    return Number.isFinite(value) ? Math.round(Math.max(minimum, Math.min(maximum, value))) : preset
   }
   function surface(name) {
-    const preset = fallback?.[name] ?? acrylicDefaults[name]
-    return {
-      opacity: clamp(input?.[name]?.opacity, 100, preset.opacity),
-      blur: clamp(input?.[name]?.blur, 40, preset.blur),
+    const defaults = acrylicDefaults[name]
+    const preset = { ...defaults, ...(fallback?.[name] || {}) }
+    const source = input?.[name]
+    const hasTint = Boolean(source && Object.prototype.hasOwnProperty.call(source, "tint"))
+    const base = {
+      opacity: clamp(source?.opacity, 0, 100, preset.opacity),
+      blur: clamp(source?.blur, 0, 40, preset.blur),
+      tone: clamp(source?.tone, -100, 100, preset.tone),
+      tint: hasTint ? sanitizeHexColor(source.tint, "") : sanitizeHexColor(preset.tint, ""),
     }
+    if (name === "bubble") {
+      base.enabled = typeof source?.enabled === "boolean" ? source.enabled : preset.enabled !== false
+    }
+    return base
   }
+  const hasGlobalTint = Boolean(input && Object.prototype.hasOwnProperty.call(input, "globalTint"))
   return {
+    globalTint: hasGlobalTint
+      ? sanitizeHexColor(input.globalTint, "")
+      : sanitizeHexColor(fallback?.globalTint, acrylicDefaults.globalTint),
     left: surface("left"),
     right: surface("right"),
     chat: surface("chat"),
     composer: surface("composer"),
+    bubble: surface("bubble"),
   }
 }
 
@@ -73,6 +110,15 @@ export function normalizeReadability(input, fallback = readabilityDefaults) {
   const fontFamily = input && Object.prototype.hasOwnProperty.call(input, "fontFamily")
     ? sanitizeFontFamily(input.fontFamily, "")
     : sanitizeFontFamily(preset.fontFamily, "")
+  const rawCodeStyle = typeof input?.inlineCodeStyle === "string" ? input.inlineCodeStyle.trim() : ""
+  const fallbackCodeStyle = allowedInlineCodeStyles.has(preset.inlineCodeStyle)
+    ? preset.inlineCodeStyle
+    : readabilityDefaults.inlineCodeStyle
+  const inlineCodeStyle = allowedInlineCodeStyles.has(rawCodeStyle) ? rawCodeStyle : fallbackCodeStyle
+  const inlineCodeColor = sanitizeHexColor(
+    input?.inlineCodeColor,
+    sanitizeHexColor(preset.inlineCodeColor, readabilityDefaults.inlineCodeColor)
+  ) || readabilityDefaults.inlineCodeColor
 
   return {
     contrast: clampInt(input?.contrast, 0, 100, preset.contrast),
@@ -83,6 +129,8 @@ export function normalizeReadability(input, fallback = readabilityDefaults) {
     fontFamily,
     fontSizeDelta: clampStep(input?.fontSizeDelta, -1, 3, 0.5, preset.fontSizeDelta),
     letterSpacing: clampStep(input?.letterSpacing, 0, 0.06, 0.005, preset.letterSpacing),
+    inlineCodeStyle,
+    inlineCodeColor,
   }
 }
 
@@ -123,8 +171,8 @@ function readabilityStyles(input) {
   const acrylicRoot = ":root[data-theme-background][data-orca-acrylic]"
   const lightRoot = ":root:not(.dark)[data-theme-background][data-orca-acrylic]"
   const darkRoot = ":root.dark[data-theme-background][data-orca-acrylic]"
-  const nonChatRegions = ":is([data-sidebar-content-shell], [data-app-rail-nav], nav.group\\/rail.bg-worktree-sidebar, .titlebar-left:not(.titlebar-left-floating), [data-right-sidebar-panel-card], [data-right-sidebar-panel], .side-activity-bar-windows-inset)"
-  const allRegions = ":is([data-native-chat-root], [data-sidebar-content-shell], [data-app-rail-nav], nav.group\\/rail.bg-worktree-sidebar, .titlebar-left:not(.titlebar-left-floating), [data-right-sidebar-panel-card], [data-right-sidebar-panel], .side-activity-bar-windows-inset)"
+  const nonChatRegions = ":is([data-sidebar-content-shell], [data-app-rail-nav], nav.group\\/rail.bg-worktree-sidebar, .titlebar-left:not(.titlebar-left-floating), [data-tab-group-strip-id], .titlebar, .titlebar-left-floating, [data-right-sidebar-panel-card], [data-right-sidebar-panel], .side-activity-bar-windows-inset)"
+  const allRegions = ":is([data-native-chat-root], [data-sidebar-content-shell], [data-app-rail-nav], nav.group\\/rail.bg-worktree-sidebar, .titlebar-left:not(.titlebar-left-floating), [data-tab-group-strip-id], .titlebar, .titlebar-left-floating, [data-right-sidebar-panel-card], [data-right-sidebar-panel], .side-activity-bar-windows-inset)"
   const lightChat = acrylicRoot + ' [data-native-chat-root][data-native-chat-scheme="light"], ' + lightRoot + ' [data-native-chat-root]:not([data-native-chat-scheme="dark"])'
   const darkChat = acrylicRoot + ' [data-native-chat-root][data-native-chat-scheme="dark"], ' + darkRoot + ' [data-native-chat-root]:not([data-native-chat-scheme="light"])'
   const inverseExcluded = ":is(.bg-primary, .bg-primary *, .text-primary-foreground, .text-primary-foreground *, .bg-destructive, .bg-destructive *, .text-destructive-foreground, .text-destructive-foreground *, .bg-foreground, .bg-foreground *, .text-background, .text-background *, .xterm, .xterm *, .monaco-editor, .monaco-editor *, .cm-editor, .cm-editor *)"
@@ -362,6 +410,69 @@ function readabilityStyles(input) {
     )
   }
 
+  if (r.inlineCodeStyle !== "native") {
+    const lightInlineCode = acrylicRoot + ' [data-native-chat-root][data-native-chat-scheme="light"] .native-chat-markdown :not(pre) > code, '
+      + lightRoot + ' [data-native-chat-root]:not([data-native-chat-scheme="dark"]) .native-chat-markdown :not(pre) > code'
+    const darkInlineCode = acrylicRoot + ' [data-native-chat-root][data-native-chat-scheme="dark"] .native-chat-markdown :not(pre) > code, '
+      + darkRoot + ' [data-native-chat-root]:not([data-native-chat-scheme="light"]) .native-chat-markdown :not(pre) > code'
+    if (r.inlineCodeStyle === "colorful") {
+      rules.push(
+        lightInlineCode + " {",
+        "  background-color: transparent !important;",
+        "  background-image: linear-gradient(90deg, #b8186d 0%, #6d28d9 52%, #0369a1 100%) !important;",
+        "  -webkit-background-clip: text !important;",
+        "  background-clip: text !important;",
+        "  color: transparent !important;",
+        "  -webkit-text-fill-color: transparent !important;",
+        "  -webkit-box-decoration-break: clone;",
+        "  box-decoration-break: clone;",
+        "  padding: 0 0.2em !important;",
+        "  font-weight: 600;",
+        "  text-shadow: none !important;",
+        "  -webkit-text-stroke: 0 transparent !important;",
+        "  filter: drop-shadow(0 0 1.5px rgba(255, 255, 255, 0.65));",
+        "}",
+        darkInlineCode + " {",
+        "  background-color: transparent !important;",
+        "  background-image: linear-gradient(90deg, #f472b6 0%, #c084fc 52%, #38bdf8 100%) !important;",
+        "  -webkit-background-clip: text !important;",
+        "  background-clip: text !important;",
+        "  color: transparent !important;",
+        "  -webkit-text-fill-color: transparent !important;",
+        "  -webkit-box-decoration-break: clone;",
+        "  box-decoration-break: clone;",
+        "  padding: 0 0.2em !important;",
+        "  font-weight: 600;",
+        "  text-shadow: none !important;",
+        "  -webkit-text-stroke: 0 transparent !important;",
+        "  filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.75));",
+        "}",
+        acrylicRoot + " [data-native-chat-root] .native-chat-markdown :not(pre) > code::selection {",
+        "  -webkit-text-fill-color: var(--chat-selection-foreground, var(--chat-foreground)) !important;",
+        "  color: var(--chat-selection-foreground, var(--chat-foreground)) !important;",
+        "}"
+      )
+    } else {
+      const presetColors = inlineCodePresets[r.inlineCodeStyle]
+      const lightColor = presetColors ? presetColors.light : r.inlineCodeColor
+      const darkColor = presetColors ? presetColors.dark : r.inlineCodeColor
+      rules.push(
+        lightInlineCode + " {",
+        "  background-color: transparent !important;",
+        "  padding: 0 0.2em !important;",
+        "  font-weight: 600;",
+        "  color: " + lightColor + " !important;",
+        "}",
+        darkInlineCode + " {",
+        "  background-color: transparent !important;",
+        "  padding: 0 0.2em !important;",
+        "  font-weight: 600;",
+        "  color: " + darkColor + " !important;",
+        "}"
+      )
+    }
+  }
+
   return rules
 }
 
@@ -379,8 +490,88 @@ function normalizeChatAction(action) {
   return { seq, mode, id, image, video, opacity }
 }
 
+function surfaceColorExpr(nativeColor, tone, tint, scheme) {
+  const customTint = sanitizeHexColor(tint, "")
+  const base = customTint || nativeColor
+  const t = Number.isFinite(tone) ? Math.round(Math.max(-100, Math.min(100, tone))) : 0
+  if (t === 0) return base
+  if (customTint) {
+    if (t < 0) {
+      return "color-mix(in srgb, #000000 " + Math.abs(t) + "%, " + base + ")"
+    }
+    return "color-mix(in srgb, #ffffff " + Math.round(t * 0.75) + "%, " + base + ")"
+  }
+  if (scheme === "dark") {
+    if (t < 0) {
+      return "color-mix(in srgb, #000000 " + Math.abs(t) + "%, " + base + ")"
+    }
+    return "color-mix(in srgb, #ffffff " + Math.round(t * 0.55) + "%, " + base + ")"
+  }
+  if (t < 0) {
+    return "color-mix(in srgb, #000000 " + Math.round(Math.abs(t) * 0.85) + "%, " + base + ")"
+  }
+  return "color-mix(in srgb, #ffffff " + t + "%, " + base + ")"
+}
+
+function surfaceToneStyles(acrylic) {
+  const { globalTint, left, right, chat, composer, bubble } = acrylic
+  const composerNative = "color-mix(in srgb, var(--chat-source-foreground) var(--chat-composer-mix, 0%), var(--chat-canvas))"
+  const acrylicRoot = ":root[data-theme-background][data-orca-acrylic]"
+  const lightRoot = ":root:not(.dark)[data-orca-acrylic]"
+  const darkRoot = ":root.dark[data-orca-acrylic]"
+  const lightChat = acrylicRoot + ' [data-native-chat-root][data-native-chat-scheme="light"], :root:not(.dark)[data-theme-background][data-orca-acrylic] [data-native-chat-root]:not([data-native-chat-scheme="dark"])'
+  const darkChat = acrylicRoot + ' [data-native-chat-root][data-native-chat-scheme="dark"], :root.dark[data-theme-background][data-orca-acrylic] [data-native-chat-root]:not([data-native-chat-scheme="light"])'
+
+  function resolved(scheme) {
+    const bubbleBase = scheme === "dark" ? "#536B9A" : "#A5B9D4"
+    const bubbleSurface = surfaceColorExpr(bubbleBase, bubble.tone, bubble.tint || globalTint, scheme)
+    return {
+      left: surfaceColorExpr("var(--worktree-sidebar)", left.tone, left.tint || globalTint, scheme),
+      right: surfaceColorExpr("var(--sidebar)", right.tone, right.tint || globalTint, scheme),
+      chat: surfaceColorExpr("var(--chat-canvas)", chat.tone, chat.tint || globalTint, scheme),
+      composer: surfaceColorExpr(composerNative, composer.tone, composer.tint || globalTint, scheme),
+      bubble: bubbleSurface,
+      bubbleBg: "color-mix(in srgb, " + bubbleSurface + " " + bubble.opacity + "%, transparent)",
+    }
+  }
+
+  const light = resolved("light")
+  const dark = resolved("dark")
+  return [
+    lightRoot + " {",
+    "  --oa-left-surface: " + light.left + ";",
+    "  --oa-right-surface: " + light.right + ";",
+    "  --oa-chat-surface: " + light.chat + ";",
+    "  --oa-composer-surface: " + light.composer + ";",
+    "  --oa-bubble-surface: " + light.bubble + ";",
+    "  --oa-bubble-bg: " + light.bubbleBg + ";",
+    "}",
+    darkRoot + " {",
+    "  --oa-left-surface: " + dark.left + ";",
+    "  --oa-right-surface: " + dark.right + ";",
+    "  --oa-chat-surface: " + dark.chat + ";",
+    "  --oa-composer-surface: " + dark.composer + ";",
+    "  --oa-bubble-surface: " + dark.bubble + ";",
+    "  --oa-bubble-bg: " + dark.bubbleBg + ";",
+    "}",
+    lightChat + " {",
+    "  --oa-chat-surface: " + light.chat + ";",
+    "  --oa-composer-surface: " + light.composer + ";",
+    "  --oa-bubble-surface: " + light.bubble + ";",
+    "  --oa-bubble-bg: " + light.bubbleBg + ";",
+    "}",
+    darkChat + " {",
+    "  --oa-chat-surface: " + dark.chat + ";",
+    "  --oa-composer-surface: " + dark.composer + ";",
+    "  --oa-bubble-surface: " + dark.bubble + ";",
+    "  --oa-bubble-bg: " + dark.bubbleBg + ";",
+    "}",
+  ]
+}
+
 export function acrylicStyles(appearance, randomChat = {}, readability = readabilityDefaults, chatAction = null) {
-  const { left, right, chat, composer } = normalizeAcrylic(appearance)
+  const acrylic = normalizeAcrylic(appearance)
+  const { left, right, chat, composer, bubble } = acrylic
   const pool = Array.isArray(randomChat?.pool)
     ? randomChat.pool.filter((url) => typeof url === "string" && url.startsWith("file://")).slice(0, 500)
     : []
@@ -401,10 +592,27 @@ export function acrylicStyles(appearance, randomChat = {}, readability = readabi
     "  --oa-composer-opacity: " + composer.opacity + "%;",
     "  --oa-composer-blur: " + composer.blur + "px;",
     "  --oa-composer-backdrop: " + backdropValue(composer.blur, 1.2) + ";",
+    "  --oa-bubble-opacity: " + bubble.opacity + "%;",
+    "  --oa-bubble-blur: " + bubble.blur + "px;",
+    "  --oa-bubble-backdrop: " + backdropValue(bubble.blur, 1.18) + ";",
+  ]
+  if (!bubble.enabled) {
+    lines.push(
+      "  --oa-assistant-radius: 0px;",
+      "  --oa-assistant-border-width: 0px;",
+      "  --oa-assistant-border: transparent;",
+      "  --oa-assistant-padding-x: 0px;",
+      "  --oa-assistant-padding-y: 0px;",
+      "  --oa-assistant-padding-y-actions: 0px;",
+      "  --oa-assistant-bg: transparent;",
+      "  --oa-assistant-backdrop: none;"
+    )
+  }
+  lines.push(
     "  --oa-random-chat-bg: " + (randomEnabled ? "1" : "0") + ";",
     "  --oa-random-chat-seed: " + seed + ";",
-    "  --oa-chat-bg-count: " + (randomEnabled ? pool.length : 0) + ";",
-  ]
+    "  --oa-chat-bg-count: " + (randomEnabled ? pool.length : 0) + ";"
+  )
   if (randomEnabled) {
     for (let i = 0; i < pool.length; i++) {
       lines.push("  --oa-chat-bg-" + i + ': url("' + escapeCssUrl(pool[i]) + '");')
@@ -429,7 +637,7 @@ export function acrylicStyles(appearance, randomChat = {}, readability = readabi
       "  --oa-chat-action-opacity: 1;"
     )
   }
-  lines.push("}")
+  lines.push("}", "", ...surfaceToneStyles(acrylic))
   const extraRules = readabilityStyles(readability)
   if (extraRules.length) {
     lines.push("", ...extraRules)
