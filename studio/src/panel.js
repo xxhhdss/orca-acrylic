@@ -365,14 +365,19 @@ async function run(label, name, input) {
   setStatus(label)
   try {
     const result = await bridge.request(name, input, { timeoutMs: 120_000 })
-    if (result) accept(result)
-    if (name === "acrylic.appearance") setStatus("亚克力效果已应用。")
-    else if (name === "acrylic.readability") setStatus("文字清晰度设置已应用。")
-    else if (name === "acrylic.apply") setStatus("已将背景应用到当前选中的聊天窗口。")
-    else if (name === "acrylic.applyAll") setStatus("已将背景设为全部聊天默认背景。")
-    else if (name === "acrylic.reshuffle") setStatus("已为所有聊天界面重新随机背景。")
-    else if (name === "acrylic.random") setStatus(randomPerChat.checked ? (items.length < 2 ? "已开启随机背景，多导入几张图片效果更丰富。" : "已开启每个聊天随机背景。") : "已关闭每个聊天随机背景。")
-    else setStatus("")
+    if (result) {
+      accept(result)
+      if (name === "acrylic.appearance") setStatus("亚克力效果已应用。")
+      else if (name === "acrylic.readability") setStatus("文字清晰度设置已应用。")
+      else if (name === "acrylic.apply") setStatus("已将背景应用到当前选中的聊天窗口。")
+      else if (name === "acrylic.import") setStatus("已导入并将背景应用到当前选中的聊天窗口。")
+      else if (name === "acrylic.applyAll") setStatus("已将背景设为全部聊天默认背景。")
+      else if (name === "acrylic.reshuffle") setStatus("已为所有聊天界面重新随机背景。")
+      else if (name === "acrylic.random") setStatus(randomPerChat.checked ? (items.length < 2 ? "已开启随机背景，多导入几张图片效果更丰富。" : "已开启每个聊天随机背景。") : "已关闭每个聊天随机背景。")
+      else setStatus("")
+    } else {
+      setStatus("")
+    }
   } catch (error) {
     setStatus(error instanceof Error ? error.message : "背景操作失败。", true)
   } finally {
@@ -387,8 +392,8 @@ importButton.addEventListener("click", () => void run("正在导入本地文件�
 removeButton.addEventListener("click", () => void run("正在移除选中背景…", "acrylic.remove", { id: list.value }))
 apply.addEventListener("click", () => void run("正在应用到当前聊天…", "acrylic.apply", { id: list.value, ...currentOptions() }))
 applyAll.addEventListener("click", () => void run("正在应用到全部聊天…", "acrylic.applyAll", { id: list.value, ...currentOptions() }))
-randomPerChat.addEventListener("change", () => void run("正在更新随机背景设置…", "acrylic.random", { enabled: randomPerChat.checked }))
-reshuffle.addEventListener("click", () => void run("正在重新随机背景…", "acrylic.reshuffle", {}))
+randomPerChat.addEventListener("change", () => void run("正在更新随机背景设置…", "acrylic.random", { enabled: randomPerChat.checked, opacity: Number(strength.value) }))
+reshuffle.addEventListener("click", () => void run("正在重新随机背景…", "acrylic.reshuffle", { opacity: Number(strength.value) }))
 clear.addEventListener("click", () => void run("正在关闭背景…", "acrylic.clear"))
 applyAcrylic.addEventListener("click", () => void run("正在应用亚克力效果…", "acrylic.appearance", currentAcrylic()))
 resetAcrylicColor.addEventListener("click", () => {

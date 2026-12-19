@@ -20,6 +20,7 @@
 
   let randomEnabled = false
   let randomSeed = ""
+  let randomOpacity = null
   let randomPool = []
   let shuffleBag = []
   let lastPicked = ""
@@ -537,7 +538,7 @@
           ...pane,
           image,
           video: "",
-          opacity: null,
+          opacity: randomOpacity,
         }
       }
       return {
@@ -569,8 +570,6 @@
     }
     if (listenersAttached) {
       window.removeEventListener("resize", scheduleApply)
-      document.removeEventListener("pointerdown", rememberFocusedChat, true)
-      document.removeEventListener("focusin", rememberFocusedChat, true)
       listenersAttached = false
     }
     if (rafId) {
@@ -583,8 +582,6 @@
     if (!document.body) return
     if (!listenersAttached) {
       window.addEventListener("resize", scheduleApply)
-      document.addEventListener("pointerdown", rememberFocusedChat, true)
-      document.addEventListener("focusin", rememberFocusedChat, true)
       listenersAttached = true
     }
     if (chatObserver) return
@@ -682,6 +679,7 @@
   function syncChatConfig() {
     if (!root.hasAttribute("data-orca-acrylic")) {
       randomEnabled = false
+      randomOpacity = null
       randomPool = []
       pendingActiveAction = null
       root.removeAttribute("data-oa-random-chat-bg")
@@ -692,6 +690,8 @@
     const styles = getComputedStyle(root)
     const enabled = styles.getPropertyValue("--oa-random-chat-bg").trim() === "1"
     const seed = styles.getPropertyValue("--oa-random-chat-seed").trim()
+    const rawRandomOpacity = parseFloat(styles.getPropertyValue("--oa-random-chat-opacity").trim())
+    randomOpacity = Number.isFinite(rawRandomOpacity) ? Math.max(0, Math.min(1, rawRandomOpacity)) : null
     const count = Math.max(0, Math.min(500, parseInt(styles.getPropertyValue("--oa-chat-bg-count").trim(), 10) || 0))
     const pool = []
     for (let i = 0; i < count; i++) {
@@ -775,6 +775,8 @@
   }
 
   loadPersistedState()
+  document.addEventListener("pointerdown", rememberFocusedChat, true)
+  document.addEventListener("focusin", rememberFocusedChat, true)
   new MutationObserver(() => update(false)).observe(root, {
     attributes: true,
     attributeFilter: ["style", "data-theme-background"],

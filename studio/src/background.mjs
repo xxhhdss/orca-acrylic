@@ -569,6 +569,18 @@ function surfaceToneStyles(acrylic) {
   ]
 }
 
+export async function hasThemeBackground(directory = backgroundDirectory) {
+  try {
+    const checks = await Promise.all(themes.map(async (name) => {
+      const theme = JSON.parse(await readFile(join(directory, name), "utf8"))
+      return typeof theme?.background?.path === "string" && theme.background.path.length > 0
+    }))
+    return checks.every(Boolean)
+  } catch {
+    return false
+  }
+}
+
 export function acrylicStyles(appearance, randomChat = {}, readability = readabilityDefaults, chatAction = null) {
   const acrylic = normalizeAcrylic(appearance)
   const { left, right, chat, composer, bubble } = acrylic
@@ -577,6 +589,9 @@ export function acrylicStyles(appearance, randomChat = {}, readability = readabi
     : []
   const randomEnabled = randomChat?.enabled === true && pool.length > 0
   const seed = Number.isFinite(randomChat?.seed) ? Math.trunc(randomChat.seed) : 0
+  const randomOpacity = Number.isFinite(randomChat?.opacity)
+    ? Number((Math.max(0, Math.min(100, randomChat.opacity)) / 100).toFixed(2))
+    : 0.8
   const action = normalizeChatAction(chatAction)
   const lines = [
     ":root[data-orca-acrylic] {",
@@ -611,6 +626,7 @@ export function acrylicStyles(appearance, randomChat = {}, readability = readabi
   lines.push(
     "  --oa-random-chat-bg: " + (randomEnabled ? "1" : "0") + ";",
     "  --oa-random-chat-seed: " + seed + ";",
+    "  --oa-random-chat-opacity: " + randomOpacity + ";",
     "  --oa-chat-bg-count: " + (randomEnabled ? pool.length : 0) + ";"
   )
   if (randomEnabled) {
